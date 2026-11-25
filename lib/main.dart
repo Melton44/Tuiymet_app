@@ -74,9 +74,9 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
   int _currentIndex = 0;
 
   // ---- Live data from Firestore ----
-  String _storedRole = 'Member'; // 'Admin' or 'Member' (access type)
-  String _position = 'Member'; // Chairperson, Secretary, Treasurer, Vet, Member
-  bool _isGranted = false; // set by the admin
+  String _storedRole = 'Member';
+  String _position = 'Member';
+  bool _isGranted = false;
   bool _roleLoaded = false;
 
   // ---- New member notifications ----
@@ -87,10 +87,8 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
   bool get _canSeeNotifications =>
       _storedRole == 'Admin' || _position == 'Secretary';
 
-  /// Everyone who signed up (admins excluded). Filled from users/{uid}.
   List<Map<String, dynamic>> _members = [];
 
-  /// role -> list of dashboard tile indexes. Saved in config/roleAccess.
   final Map<String, List<int>> _roleModuleAccess = {
     'Chairperson': [],
     'Secretary': [],
@@ -99,13 +97,18 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
     'Member': [],
   };
 
+  List<Map<String, dynamic>> _transactions = [];
+  List<Map<String, String>> _announcements = [];
+
   StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _ownSub;
   StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _usersSub;
   StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _accessSub;
   StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _announcementsSub;
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _transactionsSub;
   StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _appointmentsSub;
 
   String _myName = '';
+  bool _creatingOwnRecord = false;
   List<Map<String, dynamic>> _appointments = [];
   final Set<String> _knownPendingAppointments = {};
   bool _appointmentsInitialized = false;
@@ -122,6 +125,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
     _usersSub?.cancel();
     _accessSub?.cancel();
     _announcementsSub?.cancel();
+    _transactionsSub?.cancel();
     _appointmentsSub?.cancel();
     super.dispose();
   }
@@ -134,13 +138,12 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
     }
     final db = FirebaseFirestore.instance;
 
-    // 1. This account's own record (role, position, access granted)
     _ownSub = db.collection('users').doc(user.uid).snapshots().listen(
       (snap) {
         final d = snap.data();
-        // Signed in but no record yet (e.g. account made before the
-        // approval system): create it so the admin can see this member.
-        if (!snap.exists) _createOwnRecord(user);
+        if (!snap.exists) {
+          _createOwnRecord(user);
+        }
         if (!mounted) return;
         setState(() {
           _storedRole = (d?['role'] as String?) ?? 'Member';
@@ -152,11 +155,12 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
         _syncAppointmentsListener();
       },
       onError: (_) {
-        if (mounted) setState(() => _roleLoaded = true);
+        if (mounted) {
+          setState(() => _roleLoaded = true);
+        }
       },
     );
 
-    // 2. Everyone who has signed up
     _usersSub = db.collection('users').snapshots().listen(
       (snap) {
         final list = <Map<String, dynamic>>[];
@@ -165,6 +169,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
           if ((d['role'] ?? 'Member') == 'Admin') continue;
           final email = (d['email'] ?? '').toString();
           final granted = (d['isGranted'] as bool?) ?? false;
+          final rejected = (d['requestRejected'] as bool?) ?? false;
           list.add({
             'uid': doc.id,
             'name': (d['name'] ??
@@ -179,7 +184,8 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
             'gender': (d['gender'] ?? '').toString(),
             'rank': (d['position'] ?? 'Member').toString(),
             'isGranted': granted,
-            'hasPendingRequest': !granted,
+            'requestRejected': rejected,
+            'hasPendingRequest': !granted && !rejected,
           });
         }
         list.sort((a, b) => (a['name'] as String)
@@ -193,7 +199,6 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
             .map((m) => m['uid'] as String)
             .toSet();
 
-        // Toast for members who signed up while this screen is open
         if (_usersInitialized && _canSeeNotifications) {
           for (final m in list) {
             final uid = m['uid'] as String;
@@ -207,12 +212,13 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
           ..addAll(pendingNow);
         _usersInitialized = true;
 
-        if (mounted) setState(() => _members = list);
+        if (mounted) {
+          setState(() => _members = list);
+        }
       },
       onError: (e) => _showLoadError('members', e),
     );
 
-    // 4. Announcements posted by the Secretary, Vet, Chairperson or Admin
     _announcementsSub = db
         .collection('announcements')
         .orderBy('createdAt', descending: true)
@@ -229,12 +235,43 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
             'by': (d['by'] ?? '').toString(),
           };
         }).toList();
-        if (mounted) setState(() => _announcements = list);
+        if (mounted) {
+          setState(() => _announcements = list);
+        }
       },
       onError: (e) => _showLoadError('announcements', e),
     );
 
-    // 3. Which dashboard tiles each role can see
+    _transactionsSub = db
+        .collection('transactions')
+        .orderBy('createdAt', descending: true)
+        .limit(100)
+        .snapshots()
+        .listen(
+      (snap) {
+        final list = snap.docs.map<Map<String, dynamic>>((doc) {
+          final d = doc.data();
+          final rawAmount = d['amount'];
+          final double amount = rawAmount is num
+              ? rawAmount.toDouble()
+              : double.tryParse(rawAmount?.toString() ?? '0') ?? 0.0;
+          return {
+            'id': doc.id,
+            'title': (d['title'] ?? d['description'] ?? '').toString(),
+            'date': (d['date'] ?? '').toString(),
+            'amount': amount,
+            'isCredit': (d['isCredit'] as bool?) ??
+                ((d['type']?.toString().toLowerCase() == 'credit') ||
+                    (d['type']?.toString().toLowerCase() == 'income')),
+          };
+        }).toList();
+        if (mounted) {
+          setState(() => _transactions = list);
+        }
+      },
+      onError: (e) => _showLoadError('transactions', e),
+    );
+
     _accessSub = db.collection('config').doc('roleAccess').snapshots().listen(
       (snap) {
         final d = snap.data();
@@ -264,7 +301,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
     );
   }
 
-  // ---- Saving admin changes ----
+  // ---- Saving admin / secretary changes ----
 
   Future<void> _saveMember(String? uid, Map<String, dynamic> updated) async {
     if (uid == null || uid.isEmpty) return;
@@ -272,6 +309,8 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
       await FirebaseFirestore.instance.collection('users').doc(uid).update({
         'position': updated['rank'] ?? 'Member',
         'isGranted': updated['isGranted'] ?? false,
+        if (updated.containsKey('requestRejected'))
+          'requestRejected': updated['requestRejected'],
       });
     } catch (e) {
       if (!mounted) return;
@@ -282,6 +321,14 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
         ),
       );
     }
+  }
+
+  /// Shared by AdminPage and SecretaryPage (approve / reject / change role).
+  void _updateMemberRole(int index, Map<String, dynamic> updated) {
+    final String? uid =
+        (updated['uid'] ?? _members[index]['uid'])?.toString();
+    setState(() => _members[index] = {..._members[index], ...updated});
+    _saveMember(uid, updated);
   }
 
   Future<void> _saveRoleAccess(String role, List<int> modules) async {
@@ -301,13 +348,34 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
     }
   }
 
-  final List<Map<String, dynamic>> _transactions = [
-    {'title': 'bought a goat', 'date': '2026-09-21', 'amount': 54000.0, 'isCredit': true},
-    {'title': 'Monthly Member Dues Collect', 'date': '2026-09-18', 'amount': 25000.0, 'isCredit': true},
-    {'title': 'Veterinary Supplies Purchase', 'date': '2026-09-15', 'amount': 5000.0, 'isCredit': false},
-  ];
+  Future<void> _addTransaction(Map<String, dynamic> tx) async {
+    final user = FirebaseAuth.instance.currentUser;
+    final String today = DateTime.now().toIso8601String().substring(0, 10);
+    final double amount = (tx['amount'] as num?)?.toDouble() ?? 0.0;
+    final bool isCredit = (tx['isCredit'] as bool?) ?? true;
 
-  List<Map<String, String>> _announcements = [];
+    try {
+      await FirebaseFirestore.instance.collection('transactions').add({
+        'title': (tx['title'] ?? '').toString(),
+        'date': ((tx['date'] ?? '').toString().isEmpty)
+            ? today
+            : tx['date'].toString(),
+        'amount': amount,
+        'isCredit': isCredit,
+        'type': isCredit ? 'Credit' : 'Debit',
+        'recordedByUid': user?.uid,
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Could not save transaction: $e'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
+  }
 
   double get _totalFunds {
     double total = 0;
@@ -354,7 +422,6 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
     final int pendingAppointmentCount =
         _appointments.where((a) => a['status'] == 'Pending').length;
 
-    // Admin: open the approval pop-up once per session when members are waiting
     if (isAdmin && !_autoPopupShown && pendingMembers.isNotEmpty) {
       _autoPopupShown = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -379,12 +446,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
       AdminPage(
         memberRoles: _members,
         roleModuleAccess: _roleModuleAccess,
-        onUpdateMemberRole: (index, updated) {
-          final String? uid =
-              (updated['uid'] ?? _members[index]['uid'])?.toString();
-          setState(() => _members[index] = {..._members[index], ...updated});
-          _saveMember(uid, updated);
-        },
+        onUpdateMemberRole: _updateMemberRole,
         onUpdateRoleModules: (role, updatedModules) {
           final modules = List<int>.from(updatedModules);
           setState(() => _roleModuleAccess[role] = modules);
@@ -400,6 +462,8 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
       SecretaryPage(
         members: _formattedMembersList,
         announcements: _announcements,
+        memberRoles: _members,
+        onUpdateMemberRole: _updateMemberRole,
         onAddMember: (member) => setState(() => _members.add(member)),
         onUpdateMember: (index, updatedMember) =>
             setState(() => _members[index] = updatedMember),
@@ -409,7 +473,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
       TreasurerPage(
         transactions: _transactions,
         totalFunds: _totalFunds,
-        onAddTransaction: (tx) => setState(() => _transactions.insert(0, tx)),
+        onAddTransaction: _addTransaction,
       ),
       const MembersViewPage(),
       SheepPage(),
@@ -436,7 +500,8 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
               children: [
                 Container(
                   margin: const EdgeInsets.all(16),
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                   decoration: BoxDecoration(
                     color: Colors.white.withValues(alpha: 0.92),
                     borderRadius: BorderRadius.circular(16),
@@ -448,13 +513,15 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
                         children: [
                           if (_currentIndex != 0) ...[
                             IconButton(
-                              icon: const Icon(Icons.arrow_back, color: Color(0xFF1B5E20)),
+                              icon: const Icon(Icons.arrow_back,
+                                  color: Color(0xFF1B5E20)),
                               onPressed: () => setState(() => _currentIndex = 0),
                               tooltip: 'Back to Dashboard',
                             ),
                             const SizedBox(width: 8),
                           ] else ...[
-                            const Icon(Icons.eco, color: Color(0xFF1B5E20), size: 28),
+                            const Icon(Icons.eco,
+                                color: Color(0xFF1B5E20), size: 28),
                             const SizedBox(width: 8),
                           ],
                           Text(
@@ -477,7 +544,8 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
                                 icon: const Icon(Icons.notifications_outlined,
                                     color: Color(0xFF1B5E20)),
                                 tooltip: 'New members',
-                                onPressed: () => _showPendingDialog(pendingMembers),
+                                onPressed: () =>
+                                    _showPendingDialog(pendingMembers),
                               ),
                             ),
                             const SizedBox(width: 8),
@@ -498,13 +566,16 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
                           Chip(
                             label: Text(
                               activeRole,
-                              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                              style: const TextStyle(
+                                  fontSize: 12, fontWeight: FontWeight.bold),
                             ),
-                            backgroundColor: const Color(0xFF1B5E20).withValues(alpha: 0.12),
+                            backgroundColor:
+                                const Color(0xFF1B5E20).withValues(alpha: 0.12),
                           ),
                           const SizedBox(width: 8),
                           IconButton(
-                            icon: const Icon(Icons.logout, color: Colors.redAccent),
+                            icon:
+                                const Icon(Icons.logout, color: Colors.redAccent),
                             onPressed: () async {
                               await FirebaseAuth.instance.signOut();
                               if (!context.mounted) return;
@@ -525,8 +596,6 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
       ),
     );
   }
-
-  bool _creatingOwnRecord = false;
 
   Future<void> _createOwnRecord(User user) async {
     if (_creatingOwnRecord) return;
@@ -551,8 +620,6 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
     }
   }
 
-  // ---- Announcements ----
-
   Future<void> _postAnnouncement(Map<String, String> a) async {
     final user = FirebaseAuth.instance.currentUser;
     final String who = _storedRole == 'Admin' ? 'Admin' : _position;
@@ -576,8 +643,6 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
       );
     }
   }
-
-  // ---- Vet appointments (vet only) ----
 
   void _syncAppointmentsListener() {
     final bool isVet = _position == 'Vet';
@@ -616,7 +681,9 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
             ..addAll(pendingNow);
           _appointmentsInitialized = true;
 
-          if (mounted) setState(() => _appointments = list);
+          if (mounted) {
+            setState(() => _appointments = list);
+          }
         },
         onError: (e) => _showLoadError('appointments', e),
       );
@@ -625,7 +692,9 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
       _appointmentsSub = null;
       _knownPendingAppointments.clear();
       _appointmentsInitialized = false;
-      if (mounted) setState(() => _appointments = []);
+      if (mounted) {
+        setState(() => _appointments = []);
+      }
     }
   }
 
@@ -653,7 +722,8 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
         content: SizedBox(
           width: 480,
           child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-            stream: FirebaseFirestore.instance.collection('appointments').snapshots(),
+            stream:
+                FirebaseFirestore.instance.collection('appointments').snapshots(),
             builder: (context, snap) {
               if (snap.hasError) {
                 return Text('Could not load appointments: ${snap.error}');
@@ -700,8 +770,10 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
                               ),
                             ],
                           ),
-                          Text('Booked by: ${d['memberName'] ?? ''} (${d['memberEmail'] ?? ''})'),
-                          Text('Date: ${d['date'] ?? ''}   Fee: KES ${d['fee'] ?? ''}'),
+                          Text(
+                              'Booked by: ${d['memberName'] ?? ''} (${d['memberEmail'] ?? ''})'),
+                          Text(
+                              'Date: ${d['date'] ?? ''}   Fee: KES ${d['fee'] ?? ''}'),
                           Text('Reason: ${d['reason'] ?? ''}'),
                           const SizedBox(height: 8),
                           Row(
@@ -715,14 +787,14 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
                                 ),
                                 const SizedBox(width: 8),
                                 ElevatedButton(
-                                  onPressed: () =>
-                                      doc.reference.update({'status': 'Confirmed'}),
+                                  onPressed: () => doc.reference
+                                      .update({'status': 'Confirmed'}),
                                   child: const Text('Confirm'),
                                 ),
                               ] else
                                 ElevatedButton(
-                                  onPressed: () =>
-                                      doc.reference.update({'status': 'Completed'}),
+                                  onPressed: () => doc.reference
+                                      .update({'status': 'Completed'}),
                                   child: const Text('Mark done'),
                                 ),
                             ],
@@ -775,12 +847,10 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
     final bool isAdmin = _storedRole == 'Admin';
     final List<Map<String, dynamic>> items = List.of(pending);
 
-    // Positions the admin can choose from (includes any roles added later)
     final List<String> positions = [
       'Member',
       ..._roleModuleAccess.keys.where((r) => r != 'Member'),
     ];
-    // Position picked for each waiting member (defaults to Member)
     final Map<String, String> chosen = {
       for (final m in items)
         m['uid'].toString(): positions.contains(m['rank'])
@@ -795,7 +865,11 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
           Future<void> grant(Map<String, dynamic> m) async {
             final String uid = m['uid'].toString();
             final String position = chosen[uid] ?? 'Member';
-            await _saveMember(uid, {'rank': position, 'isGranted': true});
+            await _saveMember(uid, {
+              'rank': position,
+              'isGranted': true,
+              'requestRejected': false,
+            });
             setDialogState(() => items.removeWhere((x) => x['uid'] == m['uid']));
             if (mounted) {
               ScaffoldMessenger.of(context).showSnackBar(

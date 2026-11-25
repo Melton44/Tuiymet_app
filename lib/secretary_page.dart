@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'pending_requests.dart';
 
 const Color _green = Color(0xFF1B5E20);
 
@@ -10,25 +11,30 @@ BoxDecoration _cardDecoration() => BoxDecoration(
 
 /// Secretary workspace.
 ///
-/// Members sign up themselves. The Secretary completes their official records
-/// (membership no, farm no and details) and posts announcements. The extra
-/// constructor callbacks are kept so main.dart does not need to change.
+/// Members sign up themselves. The Secretary approves/rejects new access
+/// requests, completes their official records (membership no, farm no and
+/// details) and posts announcements.
 class SecretaryPage extends StatefulWidget {
   final List<Map<String, String>> members;
   final List<Map<String, String>> announcements;
+  final List<Map<String, dynamic>> memberRoles;
   final ValueChanged<Map<String, dynamic>> onAddMember;
   final void Function(int index, Map<String, dynamic> updated) onUpdateMember;
   final ValueChanged<int> onDeleteMember;
   final ValueChanged<Map<String, String>> onPostAnnouncement;
+  final void Function(int index, Map<String, dynamic> updated)
+      onUpdateMemberRole;
 
   const SecretaryPage({
     super.key,
     required this.members,
     required this.announcements,
+    required this.memberRoles,
     required this.onAddMember,
     required this.onUpdateMember,
     required this.onDeleteMember,
     required this.onPostAnnouncement,
+    required this.onUpdateMemberRole,
   });
 
   @override
@@ -213,6 +219,11 @@ class _SecretaryPageState extends State<SecretaryPage> {
             return ListView(
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
               children: [
+                // New access requests waiting for approval (hidden when none)
+                PendingRequestsCard(
+                  memberRoles: widget.memberRoles,
+                  onUpdateMemberRole: widget.onUpdateMemberRole,
+                ),
                 if (wide)
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
