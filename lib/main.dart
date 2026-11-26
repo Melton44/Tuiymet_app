@@ -42,6 +42,21 @@ class TuiymetApp extends StatelessWidget {
       title: 'Tuiymet Farmers Group',
       debugShowCheckedModeBanner: false,
       theme: toiwetTheme,
+      builder: (context, child) {
+        final mediaQuery = MediaQuery.of(context);
+        final width = mediaQuery.size.width;
+
+        // Gently scale text down on narrow viewports so long labels fit cleanly
+        final double responsiveScale =
+            width < 360 ? 0.85 : (width < 380 ? 0.92 : 1.0);
+
+        return MediaQuery(
+          data: mediaQuery.copyWith(
+            textScaler: TextScaler.linear(responsiveScale),
+          ),
+          child: child ?? const SizedBox.shrink(),
+        );
+      },
       home: StreamBuilder<User?>(
         stream: FirebaseAuth.instance.authStateChanges(),
         builder: (context, snapshot) {
@@ -301,8 +316,6 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
     );
   }
 
-  // ---- Saving admin / secretary changes ----
-
   Future<void> _saveMember(String? uid, Map<String, dynamic> updated) async {
     if (uid == null || uid.isEmpty) return;
     try {
@@ -323,7 +336,6 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
     }
   }
 
-  /// Shared by AdminPage and SecretaryPage (approve / reject / change role).
   void _updateMemberRole(int index, Map<String, dynamic> updated) {
     final String? uid =
         (updated['uid'] ?? _members[index]['uid'])?.toString();
@@ -501,89 +513,92 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
                 Container(
                   margin: const EdgeInsets.all(16),
                   padding:
-                      const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                   decoration: BoxDecoration(
                     color: Colors.white.withValues(alpha: 0.92),
                     borderRadius: BorderRadius.circular(16),
                   ),
                   child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Row(
-                        children: [
-                          if (_currentIndex != 0) ...[
-                            IconButton(
-                              icon: const Icon(Icons.arrow_back,
-                                  color: Color(0xFF1B5E20)),
-                              onPressed: () => setState(() => _currentIndex = 0),
-                              tooltip: 'Back to Dashboard',
-                            ),
-                            const SizedBox(width: 8),
-                          ] else ...[
-                            const Icon(Icons.eco,
-                                color: Color(0xFF1B5E20), size: 28),
-                            const SizedBox(width: 8),
-                          ],
-                          Text(
-                            _getScreenTitle(_currentIndex),
-                            style: const TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.bold,
-                              color: Color(0xFF1B5E20),
-                            ),
+                      if (_currentIndex != 0) ...[
+                        IconButton(
+                          constraints: const BoxConstraints(),
+                          padding: const EdgeInsets.all(6),
+                          icon: const Icon(Icons.arrow_back,
+                              color: Color(0xFF1B5E20)),
+                          onPressed: () => setState(() => _currentIndex = 0),
+                          tooltip: 'Back to Dashboard',
+                        ),
+                        const SizedBox(width: 6),
+                      ] else ...[
+                        const Icon(Icons.eco,
+                            color: Color(0xFF1B5E20), size: 26),
+                        const SizedBox(width: 8),
+                      ],
+                      Expanded(
+                        child: Text(
+                          _getScreenTitle(_currentIndex),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.bold,
+                            color: Color(0xFF1B5E20),
                           ),
-                        ],
+                        ),
                       ),
-                      Row(
-                        children: [
-                          if (_canSeeNotifications) ...[
-                            Badge(
-                              isLabelVisible: pendingMembers.isNotEmpty,
-                              label: Text('${pendingMembers.length}'),
-                              child: IconButton(
-                                icon: const Icon(Icons.notifications_outlined,
-                                    color: Color(0xFF1B5E20)),
-                                tooltip: 'New members',
-                                onPressed: () =>
-                                    _showPendingDialog(pendingMembers),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                          ],
-                          if (_position == 'Vet' && !isAdmin) ...[
-                            Badge(
-                              isLabelVisible: pendingAppointmentCount > 0,
-                              label: Text('$pendingAppointmentCount'),
-                              child: IconButton(
-                                icon: const Icon(Icons.event_available_outlined,
-                                    color: Color(0xFF1B5E20)),
-                                tooltip: 'Vet appointments',
-                                onPressed: _showAppointmentsDialog,
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                          ],
-                          Chip(
-                            label: Text(
-                              activeRole,
-                              style: const TextStyle(
-                                  fontSize: 12, fontWeight: FontWeight.bold),
-                            ),
-                            backgroundColor:
-                                const Color(0xFF1B5E20).withValues(alpha: 0.12),
+                      const SizedBox(width: 6),
+                      if (_canSeeNotifications) ...[
+                        Badge(
+                          isLabelVisible: pendingMembers.isNotEmpty,
+                          label: Text('${pendingMembers.length}'),
+                          child: IconButton(
+                            constraints: const BoxConstraints(),
+                            padding: const EdgeInsets.all(6),
+                            icon: const Icon(Icons.notifications_outlined,
+                                color: Color(0xFF1B5E20)),
+                            tooltip: 'New members',
+                            onPressed: () => _showPendingDialog(pendingMembers),
                           ),
-                          const SizedBox(width: 8),
-                          IconButton(
-                            icon:
-                                const Icon(Icons.logout, color: Colors.redAccent),
-                            onPressed: () async {
-                              await FirebaseAuth.instance.signOut();
-                              if (!context.mounted) return;
-                              Navigator.pushReplacementNamed(context, '/login');
-                            },
-                            tooltip: 'Logout',
+                        ),
+                        const SizedBox(width: 4),
+                      ],
+                      if (_position == 'Vet' && !isAdmin) ...[
+                        Badge(
+                          isLabelVisible: pendingAppointmentCount > 0,
+                          label: Text('$pendingAppointmentCount'),
+                          child: IconButton(
+                            constraints: const BoxConstraints(),
+                            padding: const EdgeInsets.all(6),
+                            icon: const Icon(Icons.event_available_outlined,
+                                color: Color(0xFF1B5E20)),
+                            tooltip: 'Vet appointments',
+                            onPressed: _showAppointmentsDialog,
                           ),
-                        ],
+                        ),
+                        const SizedBox(width: 4),
+                      ],
+                      Chip(
+                        visualDensity: VisualDensity.compact,
+                        label: Text(
+                          activeRole,
+                          style: const TextStyle(
+                              fontSize: 11, fontWeight: FontWeight.bold),
+                        ),
+                        backgroundColor:
+                            const Color(0xFF1B5E20).withValues(alpha: 0.12),
+                      ),
+                      const SizedBox(width: 2),
+                      IconButton(
+                        constraints: const BoxConstraints(),
+                        padding: const EdgeInsets.all(6),
+                        icon: const Icon(Icons.logout, color: Colors.redAccent),
+                        onPressed: () async {
+                          await FirebaseAuth.instance.signOut();
+                          if (!context.mounted) return;
+                          Navigator.pushReplacementNamed(context, '/login');
+                        },
+                        tooltip: 'Logout',
                       ),
                     ],
                   ),
@@ -722,8 +737,9 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
         content: SizedBox(
           width: 480,
           child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-            stream:
-                FirebaseFirestore.instance.collection('appointments').snapshots(),
+            stream: FirebaseFirestore.instance
+                .collection('appointments')
+                .snapshots(),
             builder: (context, snap) {
               if (snap.hasError) {
                 return Text('Could not load appointments: ${snap.error}');
@@ -760,7 +776,8 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
                                 child: Text(
                                   (d['farmerName'] ?? '').toString(),
                                   style: const TextStyle(
-                                      fontWeight: FontWeight.bold, fontSize: 15),
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 15),
                                 ),
                               ),
                               Chip(
@@ -781,8 +798,8 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
                             children: [
                               if (isPending) ...[
                                 TextButton(
-                                  onPressed: () =>
-                                      doc.reference.update({'status': 'Declined'}),
+                                  onPressed: () => doc.reference
+                                      .update({'status': 'Declined'}),
                                   child: const Text('Decline'),
                                 ),
                                 const SizedBox(width: 8),
