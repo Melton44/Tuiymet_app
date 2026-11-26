@@ -1,4 +1,7 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 
 class healthRecordsPage extends StatefulWidget {
   const healthRecordsPage({super.key});
@@ -8,76 +11,133 @@ class healthRecordsPage extends StatefulWidget {
 }
 
 class _healthRecordsState extends State<healthRecordsPage> {
-  // Initial sample health logs matching your image style
-  final List<Map<String, dynamic>> _healthLogs = [
-    {
-      'tagNo': 'TW-SH-089',
-      'weight': '45.0',
-      'symptomsDate': '2026-09-16',
-      'clinicalSigns': 'Coughing & mild nasal discharge',
-      'diagnosis': 'Pneumonia / Respiratory Infection',
-      'drug': 'Oxytetracycline 20%',
-      'dosage': '5ml',
-      'route': 'Intramuscular',
-      'withdrawalPeriod': '14 Days',
-      'response': 'Good',
-      'followUpDate': '2026-09-25',
-      'vetName': 'Dr. Kiptoo',
-      'vetPhone': '0711223344',
-      'logDate': '18/09/2026',
-    },
-    {
-      'tagNo': 'TW-SH-090',
-      'weight': '32.5',
-      'symptomsDate': '2026-09-10',
-      'clinicalSigns': 'Lethargy & pale mucous membranes',
-      'diagnosis': 'Haemonchosis (Barber pole worm)',
-      'drug': 'Albendazole 10%',
-      'dosage': '7.5ml',
-      'route': 'Oral Drench',
-      'withdrawalPeriod': '10 Days',
-      'response': 'Better',
-      'followUpDate': '2026-09-20',
-      'vetName': 'Dr. Sarah',
-      'vetPhone': '0722334455',
-      'logDate': '12/09/2026',
-    },
-  ];
+  List<Map<String, dynamic>> _healthLogs = [];
+  bool _isLoading = true;
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _healthSub;
 
-  void _openHealthLogModal({Map<String, dynamic>? initialData, int? editIndex}) {
+  @override
+  void initState() {
+    super.initState();
+    _listenToHealthRecords();
+  }
+
+  @override
+  void dispose() {
+    _healthSub?.cancel();
+    super.dispose();
+  }
+
+  void _listenToHealthRecords() {
+    _healthSub = FirebaseFirestore.instance
+        .collection('health_records')
+        .orderBy('createdAt', descending: true)
+        .snapshots()
+        .listen(
+      (snap) {
+        final list = snap.docs.map<Map<String, dynamic>>((doc) {
+          final d = doc.data();
+          return {
+            'id': doc.id,
+            'tagNo': (d['tagNo'] ?? '').toString(),
+            'weight': (d['weight'] ?? '').toString(),
+            'symptomsDate': (d['symptomsDate'] ?? '').toString(),
+            'clinicalSigns': (d['clinicalSigns'] ?? '').toString(),
+            'diagnosis': (d['diagnosis'] ?? '').toString(),
+            'drug': (d['drug'] ?? '').toString(),
+            'dosage': (d['dosage'] ?? '').toString(),
+            'route': (d['route'] ?? '').toString(),
+            'withdrawalPeriod': (d['withdrawalPeriod'] ?? '').toString(),
+            'response': (d['response'] ?? 'Good').toString(),
+            'followUpDate': (d['followUpDate'] ?? '').toString(),
+            'vetName': (d['vetName'] ?? '').toString(),
+            'vetPhone': (d['vetPhone'] ?? '').toString(),
+            'logDate': (d['logDate'] ?? '').toString(),
+          };
+        }).toList();
+
+        if (mounted) {
+          setState(() {
+            _healthLogs = list;
+            _isLoading = false;
+          });
+        }
+      },
+      onError: (e) {
+        if (!mounted) return;
+        setState(() => _isLoading = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Could not load health records: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      },
+    );
+  }
+
+  void _openHealthLogModal({Map<String, dynamic>? initialData}) {
+    final String? docId = initialData?['id']?.toString();
+
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (ctx) => _HealthLogBottomSheet(initialData: initialData),
-    ).then((result) {
+    ).then((result) async {
       if (result != null && result is Map<String, dynamic>) {
-        setState(() {
-          if (editIndex != null) {
-            _healthLogs[editIndex] = result;
+        final user = FirebaseAuth.instance.currentUser;
+        try {
+          if (docId != null && docId.isNotEmpty) {
+            await FirebaseFirestore.instance
+                .collection('health_records')
+                .doc(docId)
+                .update({
+              ...result,
+              'updatedAt': FieldValue.serverTimestamp(),
+            });
           } else {
-            _healthLogs.insert(0, result);
+            await FirebaseFirestore.instance.collection('health_records').add({
+              ...result,
+              'recordedByUid': user?.uid,
+              'createdAt': FieldValue.serverTimestamp(),
+            });
           }
-        });
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              editIndex != null ? 'Health log updated!' : 'New health log recorded successfully!',
+
+          if (!mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                docId != null
+                    ? 'Health log updated and saved!'
+                    : 'New health log saved permanently!',
+              ),
+              backgroundColor: const Color(0xFF1B5E20),
             ),
-            backgroundColor: const Color(0xFF1B5E20),
-          ),
-        );
+          );
+        } catch (e) {
+          if (!mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Could not save health log: $e'),
+              backgroundColor: Colors.red,
+            ),
+          );
+        }
       }
     });
   }
 
   void _deleteLog(int index) {
     final log = _healthLogs[index];
+    final String? docId = log['id']?.toString();
+    if (docId == null || docId.isEmpty) return;
+
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Delete Medical Record'),
-        content: Text('Are you sure you want to remove the log for ${log['drug']} (${log['tagNo']})?'),
+        content: Text(
+            'Are you sure you want to remove the log for ${log['drug']} (${log['tagNo']})?'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
@@ -85,12 +145,26 @@ class _healthRecordsState extends State<healthRecordsPage> {
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(backgroundColor: Colors.redAccent),
-            onPressed: () {
-              setState(() => _healthLogs.removeAt(index));
+            onPressed: () async {
               Navigator.pop(ctx);
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Health log removed')),
-              );
+              try {
+                await FirebaseFirestore.instance
+                    .collection('health_records')
+                    .doc(docId)
+                    .delete();
+                if (!mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Health log removed')),
+                );
+              } catch (e) {
+                if (!mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text('Failed to delete health log: $e'),
+                    backgroundColor: Colors.red,
+                  ),
+                );
+              }
             },
             child: const Text('Delete', style: TextStyle(color: Colors.white)),
           ),
@@ -133,26 +207,29 @@ class _healthRecordsState extends State<healthRecordsPage> {
                       color: primaryGreen.withValues(alpha: 0.12),
                       shape: BoxShape.circle,
                     ),
-                    child: const Icon(Icons.medical_services_outlined, color: primaryGreen, size: 28),
+                    child: const Icon(Icons.medical_services_outlined,
+                        color: primaryGreen, size: 28),
                   ),
                   const SizedBox(width: 16),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: const [
-                      Text(
-                        'Veterinary Services & Health Records',
-                        style: TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.bold,
-                          color: primaryGreen,
+                  const Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Veterinary Services & Health Records',
+                          style: TextStyle(
+                            fontSize: 20,
+                            fontWeight: FontWeight.bold,
+                            color: primaryGreen,
+                          ),
                         ),
-                      ),
-                      SizedBox(height: 2),
-                      Text(
-                        'Track animal treatments, dosages, and vet visits.',
-                        style: TextStyle(fontSize: 13, color: Colors.grey),
-                      ),
-                    ],
+                        SizedBox(height: 2),
+                        Text(
+                          'Track animal treatments, dosages, and vet visits.',
+                          style: TextStyle(fontSize: 13, color: Colors.grey),
+                        ),
+                      ],
+                    ),
                   ),
                 ],
               ),
@@ -160,99 +237,135 @@ class _healthRecordsState extends State<healthRecordsPage> {
 
             const SizedBox(height: 20),
 
-            // Health Log Cards List
-            ListView.builder(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              itemCount: _healthLogs.length,
-              itemBuilder: (context, index) {
-                final log = _healthLogs[index];
+            if (_isLoading)
+              const Center(
+                child: Padding(
+                  padding: EdgeInsets.all(32.0),
+                  child: CircularProgressIndicator(),
+                ),
+              )
+            else if (_healthLogs.isEmpty)
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(24),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.92),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: const Center(
+                  child: Text(
+                    'No health records yet. Tap "+ Log Health Record" to add one.',
+                    style: TextStyle(color: Colors.black54, fontSize: 14),
+                  ),
+                ),
+              )
+            else
+              // Health Log Cards List
+              ListView.builder(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                itemCount: _healthLogs.length,
+                itemBuilder: (context, index) {
+                  final log = _healthLogs[index];
 
-                return Container(
-                  margin: const EdgeInsets.only(bottom: 12),
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.92),
-                    borderRadius: BorderRadius.circular(20),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.04),
-                        blurRadius: 8,
-                        offset: const Offset(0, 3),
-                      ),
-                    ],
-                  ),
-                  child: ExpansionTile(
-                    tilePadding: EdgeInsets.zero,
-                    leading: Container(
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: primaryGreen.withValues(alpha: 0.08),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: const Icon(Icons.medical_information, color: primaryGreen, size: 24),
-                    ),
-                    title: Text(
-                      '${log['drug']} (${log['tagNo']})',
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                        color: primaryGreen,
-                      ),
-                    ),
-                    subtitle: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const SizedBox(height: 4),
-                        Text(
-                          'Dosage: ${log['dosage']} ${log['route']}',
-                          style: const TextStyle(fontSize: 13, color: Colors.black87),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          'Logged: ${log['logDate']}',
-                          style: const TextStyle(fontSize: 11, color: Colors.grey),
+                  return Container(
+                    margin: const EdgeInsets.only(bottom: 12),
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 16, vertical: 14),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.92),
+                      borderRadius: BorderRadius.circular(20),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.04),
+                          blurRadius: 8,
+                          offset: const Offset(0, 3),
                         ),
                       ],
                     ),
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        IconButton(
-                          icon: const Icon(Icons.edit_outlined, color: Colors.blueAccent, size: 20),
-                          onPressed: () => _openHealthLogModal(initialData: log, editIndex: index),
-                          tooltip: 'Edit Log',
+                    child: ExpansionTile(
+                      tilePadding: EdgeInsets.zero,
+                      leading: Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: primaryGreen.withValues(alpha: 0.08),
+                          borderRadius: BorderRadius.circular(12),
                         ),
-                        IconButton(
-                          icon: const Icon(Icons.delete_outline, color: Colors.redAccent, size: 20),
-                          onPressed: () => _deleteLog(index),
-                          tooltip: 'Delete Log',
+                        child: const Icon(Icons.medical_information,
+                            color: primaryGreen, size: 24),
+                      ),
+                      title: Text(
+                        '${log['drug']} (${log['tagNo']})',
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                          color: primaryGreen,
+                        ),
+                      ),
+                      subtitle: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const SizedBox(height: 4),
+                          Text(
+                            'Dosage: ${log['dosage']} ${log['route']}',
+                            style: const TextStyle(
+                                fontSize: 13, color: Colors.black87),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            'Logged: ${log['logDate']}',
+                            style: const TextStyle(
+                                fontSize: 11, color: Colors.grey),
+                          ),
+                        ],
+                      ),
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          IconButton(
+                            icon: const Icon(Icons.edit_outlined,
+                                color: Colors.blueAccent, size: 20),
+                            onPressed: () =>
+                                _openHealthLogModal(initialData: log),
+                            tooltip: 'Edit Log',
+                          ),
+                          IconButton(
+                            icon: const Icon(Icons.delete_outline,
+                                color: Colors.redAccent, size: 20),
+                            onPressed: () => _deleteLog(index),
+                            tooltip: 'Delete Log',
+                          ),
+                        ],
+                      ),
+                      children: [
+                        const Divider(height: 20),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 4.0),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              _buildDetailRow('Weight', '${log['weight']} kg'),
+                              _buildDetailRow(
+                                  'Symptoms Started', log['symptomsDate']),
+                              _buildDetailRow(
+                                  'Clinical Signs', log['clinicalSigns']),
+                              _buildDetailRow('Diagnosis', log['diagnosis']),
+                              _buildDetailRow('Withdrawal Period',
+                                  log['withdrawalPeriod']),
+                              _buildDetailRow(
+                                  'Response to Meds', log['response']),
+                              _buildDetailRow(
+                                  'Follow-up Date', log['followUpDate']),
+                              _buildDetailRow('Veterinarian',
+                                  '${log['vetName']} (${log['vetPhone']})'),
+                            ],
+                          ),
                         ),
                       ],
                     ),
-                    children: [
-                      const Divider(height: 20),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 4.0),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            _buildDetailRow('Weight', '${log['weight']} kg'),
-                            _buildDetailRow('Symptoms Started', log['symptomsDate']),
-                            _buildDetailRow('Clinical Signs', log['clinicalSigns']),
-                            _buildDetailRow('Diagnosis', log['diagnosis']),
-                            _buildDetailRow('Withdrawal Period', log['withdrawalPeriod']),
-                            _buildDetailRow('Response to Meds', log['response']),
-                            _buildDetailRow('Follow-up Date', log['followUpDate']),
-                            _buildDetailRow('Veterinarian', '${log['vetName']} (${log['vetPhone']})'),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                );
-              },
-            ),
+                  );
+                },
+              ),
             const SizedBox(height: 80),
           ],
         ),
@@ -265,7 +378,8 @@ class _healthRecordsState extends State<healthRecordsPage> {
         icon: const Icon(Icons.add, color: Colors.white),
         label: const Text(
           'Log Health Record',
-          style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15),
+          style: TextStyle(
+              color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15),
         ),
       ),
     );
@@ -281,7 +395,10 @@ class _healthRecordsState extends State<healthRecordsPage> {
             width: 130,
             child: Text(
               '$label:',
-              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: Colors.black54),
+              style: const TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 12,
+                  color: Colors.black54),
             ),
           ),
           Expanded(
@@ -349,7 +466,8 @@ class _HealthLogBottomSheetState extends State<_HealthLogBottomSheet> {
   void _submitForm() {
     if (_tagNoController.text.isEmpty || _drugController.text.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please fill in the Tag Number and Drug Administered')),
+        const SnackBar(
+            content: Text('Please fill in the Tag Number and Drug Administered')),
       );
       return;
     }
@@ -359,7 +477,12 @@ class _HealthLogBottomSheetState extends State<_HealthLogBottomSheet> {
       tag = 'TW-SH-${tag.padLeft(3, '0')}';
     }
 
-    final String todayDate = DateTime.now().toString().split(' ')[0].split('-').reversed.join('/');
+    final String todayDate = DateTime.now()
+        .toString()
+        .split(' ')[0]
+        .split('-')
+        .reversed
+        .join('/');
 
     Navigator.pop(context, {
       'tagNo': tag,
@@ -435,12 +558,20 @@ class _HealthLogBottomSheetState extends State<_HealthLogBottomSheet> {
                     color: primaryGreen.withValues(alpha: 0.1),
                     borderRadius: BorderRadius.circular(12),
                   ),
-                  child: const Icon(Icons.medical_services, color: primaryGreen),
+                  child:
+                      const Icon(Icons.medical_services, color: primaryGreen),
                 ),
                 const SizedBox(width: 12),
-                Text(
-                  widget.initialData != null ? 'Edit Veterinary Health Record' : 'Log Veterinary Health Record',
-                  style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: primaryGreen),
+                Expanded(
+                  child: Text(
+                    widget.initialData != null
+                        ? 'Edit Veterinary Health Record'
+                        : 'Log Veterinary Health Record',
+                    style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                        color: primaryGreen),
+                  ),
                 ),
               ],
             ),
@@ -559,8 +690,11 @@ class _HealthLogBottomSheetState extends State<_HealthLogBottomSheet> {
                 const SizedBox(width: 12),
                 Expanded(
                   child: DropdownButtonFormField<String>(
-                    value: _response,
-                    items: _responseOptions.map((opt) => DropdownMenuItem(value: opt, child: Text(opt))).toList(),
+                    initialValue: _response,
+                    items: _responseOptions
+                        .map((opt) =>
+                            DropdownMenuItem(value: opt, child: Text(opt)))
+                        .toList(),
                     onChanged: (val) => setState(() => _response = val!),
                     decoration: const InputDecoration(
                       labelText: 'Response to Meds',
@@ -617,13 +751,19 @@ class _HealthLogBottomSheetState extends State<_HealthLogBottomSheet> {
               child: ElevatedButton.icon(
                 style: ElevatedButton.styleFrom(
                   backgroundColor: primaryGreen,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14)),
                 ),
                 onPressed: _submitForm,
                 icon: const Icon(Icons.save_outlined, color: Colors.white),
                 label: Text(
-                  widget.initialData != null ? 'Update Health Record' : 'Save Health Record',
-                  style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
+                  widget.initialData != null
+                      ? 'Update Health Record'
+                      : 'Save Health Record',
+                  style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold),
                 ),
               ),
             ),

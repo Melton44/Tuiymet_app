@@ -1,4 +1,7 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 
 class NutritionPage extends StatefulWidget {
   const NutritionPage({super.key});
@@ -11,7 +14,73 @@ class _NutritionPageState extends State<NutritionPage> {
   // Interactive Nutrition Calculator State
   double _selectedSheepWeight = 30.0; // Default 30 kg
   final Map<String, bool> _selectedFeeds = {};
-  
+  bool _isSavingLog = false;
+
+  // Saved DMI logs from Firestore
+  List<Map<String, dynamic>> _savedLogs = [];
+  bool _isLoadingLogs = true;
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _logsSub;
+
+  @override
+  void initState() {
+    super.initState();
+    _listenToNutritionLogs();
+  }
+
+  @override
+  void dispose() {
+    _logsSub?.cancel();
+    super.dispose();
+  }
+
+  void _listenToNutritionLogs() {
+    _logsSub = FirebaseFirestore.instance
+        .collection('nutrition_logs')
+        .orderBy('createdAt', descending: true)
+        .limit(30)
+        .snapshots()
+        .listen(
+      (snap) {
+        final list = snap.docs.map<Map<String, dynamic>>((doc) {
+          final d = doc.data();
+          final rawWeight = d['sheepWeight'];
+          final rawDmi = d['totalDmi'];
+          final feedsRaw = d['feeds'];
+          return {
+            'id': doc.id,
+            'sheepWeight': rawWeight is num
+                ? rawWeight.toDouble()
+                : double.tryParse(rawWeight?.toString() ?? '30') ?? 30.0,
+            'totalDmi': rawDmi is num
+                ? rawDmi.toDouble()
+                : double.tryParse(rawDmi?.toString() ?? '0') ?? 0.0,
+            'feeds': feedsRaw is List
+                ? feedsRaw.map((e) => e.toString()).toList()
+                : <String>[],
+            'date': (d['date'] ?? '').toString(),
+          };
+        }).toList();
+
+        if (mounted) {
+          setState(() {
+            _savedLogs = list;
+            _isLoadingLogs = false;
+          });
+        }
+      },
+      onError: (e) {
+        if (!mounted) return;
+        setState(() => _isLoadingLogs = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Could not load nutrition logs: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      },
+    );
+  }
+
   final List<Map<String, dynamic>> _feedDatabase = [
     // Roughages & Fodder
     {'name': 'Napier Grass', 'category': 'Roughages & Fodder', 'min20': 3.0, 'max20': 3.5, 'min30': 4.5, 'max30': 5.0, 'min40': 6.0, 'max40': 6.5, 'min50': 7.5, 'max50': 8.0, 'unit': 'kg'},
@@ -87,6 +156,55 @@ class _NutritionPageState extends State<NutritionPage> {
       }
     }
     return total;
+  }
+
+  Future<void> _saveCurrentDmiLog(double totalDmi) async {
+    final chosenFeeds = _selectedFeeds.entries
+        .where((e) => e.value == true)
+        .map((e) => e.key)
+        .toList();
+
+    if (chosenFeeds.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Please select at least one feed before saving a log.'),
+        ),
+      );
+      return;
+    }
+
+    setState(() => _isSavingLog = true);
+    final user = FirebaseAuth.instance.currentUser;
+    final String today = DateTime.now().toIso8601String().split('T')[0];
+
+    try {
+      await FirebaseFirestore.instance.collection('nutrition_logs').add({
+        'sheepWeight': _selectedSheepWeight,
+        'totalDmi': double.parse(totalDmi.toStringAsFixed(2)),
+        'feeds': chosenFeeds,
+        'date': today,
+        'recordedByUid': user?.uid,
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Nutrition DMI log saved permanently!'),
+          backgroundColor: Color(0xFF1B5E20),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Could not save nutrition log: $e'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _isSavingLog = false);
+    }
   }
 
   @override
@@ -167,7 +285,7 @@ class _NutritionPageState extends State<NutritionPage> {
                         style: TextStyle(fontSize: 12, color: Colors.black87),
                       ),
                       const SizedBox(height: 12),
-                      
+
                       Row(
                         children: [
                           const Text('Sheep Weight:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
@@ -241,6 +359,83 @@ class _NutritionPageState extends State<NutritionPage> {
                           ],
                         ),
                       ),
+
+                      const SizedBox(height: 12),
+                      SizedBox(
+                        width: double.infinity,
+                        height: 44,
+                        child: ElevatedButton.icon(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: primaryGreen,
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                          ),
+                          onPressed: _isSavingLog ? null : () => _saveCurrentDmiLog(totalDMI),
+                          icon: _isSavingLog
+                              ? const SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                                )
+                              : const Icon(Icons.save_alt, color: Colors.white),
+                          label: Text(
+                            _isSavingLog ? 'Saving...' : 'Save DMI Log',
+                            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+
+                // Saved DMI Logs Card
+                Container(
+                  margin: const EdgeInsets.only(bottom: 16),
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.94),
+                    borderRadius: BorderRadius.circular(18),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Row(
+                        children: [
+                          Icon(Icons.history, color: primaryGreen),
+                          SizedBox(width: 8),
+                          Text(
+                            'Saved DMI Logs',
+                            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: primaryGreen),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      if (_isLoadingLogs)
+                        const Center(child: Padding(padding: EdgeInsets.all(12), child: CircularProgressIndicator()))
+                      else if (_savedLogs.isEmpty)
+                        const Text('No saved DMI logs yet.', style: TextStyle(fontSize: 12, color: Colors.black54))
+                      else
+                        ..._savedLogs.map((log) {
+                          final feeds = (log['feeds'] as List).join(', ');
+                          return Container(
+                            margin: const EdgeInsets.only(bottom: 8),
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              color: primaryGreen.withValues(alpha: 0.06),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  '${(log['sheepWeight'] as double).toInt()} kg Sheep  •  ${(log['totalDmi'] as double).toStringAsFixed(2)} kg/day  (${log['date']})',
+                                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: primaryGreen),
+                                ),
+                                if (feeds.isNotEmpty)
+                                  Text('Feeds: $feeds', style: const TextStyle(fontSize: 11, color: Colors.black87)),
+                              ],
+                            ),
+                          );
+                        }),
                     ],
                   ),
                 ),
@@ -304,7 +499,7 @@ class _NutritionPageState extends State<NutritionPage> {
                             DataRow(cells: [DataCell(Padding(padding: EdgeInsets.only(left: 12.0), child: Text('Lucerne / Alfalfa (Fresh)'))), DataCell(Text('2.5 – 3.0 kg')), DataCell(Text('4.0 – 4.5 kg')), DataCell(Text('5.5 – 6.0 kg')), DataCell(Text('7.0 – 7.5 kg'))]),
                             DataRow(cells: [DataCell(Padding(padding: EdgeInsets.only(left: 12.0), child: Text('Desmodium (Fresh)'))), DataCell(Text('2.5 – 3.0 kg')), DataCell(Text('3.5 – 4.0 kg')), DataCell(Text('5.0 – 5.5 kg')), DataCell(Text('6.5 – 7.0 kg'))]),
                             DataRow(cells: [DataCell(Padding(padding: EdgeInsets.only(left: 12.0), child: Text('Sweet Potato Vines (Fresh)'))), DataCell(Text('3.0 – 3.5 kg')), DataCell(Text('4.5 – 5.0 kg')), DataCell(Text('6.0 – 6.5 kg')), DataCell(Text('7.5 – 8.0 kg'))]),
-                            
+
                             DataRow(color: WidgetStatePropertyAll(Color(0x141B5E20)), cells: [DataCell(Text('Protein-Rich Feeds', style: TextStyle(fontWeight: FontWeight.bold, color: primaryGreen))), DataCell(Text('')), DataCell(Text('')), DataCell(Text('')), DataCell(Text(''))]),
                             DataRow(cells: [DataCell(Padding(padding: EdgeInsets.only(left: 12.0), child: Text('Lucerne Hay'))), DataCell(Text('0.6 – 0.8 kg')), DataCell(Text('1.0 – 1.1 kg')), DataCell(Text('1.3 – 1.5 kg')), DataCell(Text('1.6 – 1.8 kg'))]),
                             DataRow(cells: [DataCell(Padding(padding: EdgeInsets.only(left: 12.0), child: Text('Desmodium (Dry Hay)'))), DataCell(Text('0.6 – 0.8 kg')), DataCell(Text('0.9 – 1.1 kg')), DataCell(Text('1.2 – 1.4 kg')), DataCell(Text('1.5 – 1.7 kg'))]),

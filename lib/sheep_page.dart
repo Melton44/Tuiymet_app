@@ -1,4 +1,7 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 
 class SheepPage extends StatefulWidget {
   const SheepPage({super.key});
@@ -8,34 +11,74 @@ class SheepPage extends StatefulWidget {
 }
 
 class _SheepPageState extends State<SheepPage> {
-  final List<Map<String, dynamic>> _flockList = [
-    {
-      'tagNo': '089',
-      'source': 'Birth',
-      'breed': 'Dorper',
-      'ageMonths': 14,
-      'weight': 45.0,
-      'damTag': 'TW-SH-012',
-      'sireTag': 'TW-SH-004',
-      'gender': 'Female',
-      'status': 'Active',
-      'dob': '2025-08-10',
-      'lastUpdated': '2026-06-15',
-    },
-    {
-      'tagNo': '090',
-      'source': 'Purchase',
-      'breed': 'Merino',
-      'ageMonths': 8,
-      'weight': 32.5,
-      'damTag': 'TW-SH-005',
-      'sireTag': 'N/A',
-      'gender': 'Male',
-      'status': 'Active',
-      'dob': '2026-02-15',
-      'lastUpdated': '2026-07-01',
-    },
-  ];
+  List<Map<String, dynamic>> _flockList = [];
+  bool _isLoading = true;
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _sheepSub;
+
+  @override
+  void initState() {
+    super.initState();
+    _listenToSheep();
+  }
+
+  @override
+  void dispose() {
+    _sheepSub?.cancel();
+    super.dispose();
+  }
+
+  void _listenToSheep() {
+    _sheepSub = FirebaseFirestore.instance
+        .collection('sheep')
+        .orderBy('createdAt', descending: true)
+        .snapshots()
+        .listen(
+      (snap) {
+        final list = snap.docs.map<Map<String, dynamic>>((doc) {
+          final d = doc.data();
+          final rawAge = d['ageMonths'];
+          final rawWeight = d['weight'];
+          return {
+            'id': doc.id,
+            'tagNo': (d['tagNo'] ?? '').toString(),
+            'source': (d['source'] ?? 'Birth').toString(),
+            'breed': (d['breed'] ?? 'Dorper').toString(),
+            'ageMonths': rawAge is num
+                ? rawAge.toInt()
+                : int.tryParse(rawAge?.toString() ?? '12') ?? 12,
+            'weight': rawWeight is num
+                ? rawWeight.toDouble()
+                : double.tryParse(rawWeight?.toString() ?? '35.0') ?? 35.0,
+            'damTag': (d['damTag'] ?? 'N/A').toString(),
+            'sireTag': (d['sireTag'] ?? 'N/A').toString(),
+            'gender': (d['gender'] ?? 'Female').toString(),
+            'status': (d['status'] ?? 'Active').toString(),
+            'dob': (d['dob'] ?? '').toString(),
+            'purchasePlace': (d['purchasePlace'] ?? '').toString(),
+            'bcs': d['bcs'],
+            'lastUpdated': (d['lastUpdated'] ?? 'N/A').toString(),
+          };
+        }).toList();
+
+        if (mounted) {
+          setState(() {
+            _flockList = list;
+            _isLoading = false;
+          });
+        }
+      },
+      onError: (e) {
+        if (!mounted) return;
+        setState(() => _isLoading = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Could not load sheep records: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      },
+    );
+  }
 
   String _calculateRecommendedFeed(int ageMonths) {
     if (ageMonths <= 3) {
@@ -61,7 +104,10 @@ class _SheepPageState extends State<SheepPage> {
           children: [
             const Icon(Icons.pets, color: primaryGreen),
             const SizedBox(width: 8),
-            Text('Sheep Profile: #TW-SH-${sheep['tagNo']}', style: const TextStyle(color: primaryGreen, fontSize: 18)),
+            Text(
+              'Sheep Profile: #TW-SH-${sheep['tagNo']}',
+              style: const TextStyle(color: primaryGreen, fontSize: 18),
+            ),
           ],
         ),
         content: SingleChildScrollView(
@@ -76,11 +122,17 @@ class _SheepPageState extends State<SheepPage> {
               _detailRow('Current Weight', '${sheep['weight']} kg'),
               _detailRow('Gender', sheep['gender']),
               _detailRow('Status', sheep['status'] ?? 'Active'),
-              _detailRow('Date of Birth', sheep['dob']?.isNotEmpty == true ? sheep['dob'] : 'N/A'),
+              _detailRow('Date of Birth',
+                  sheep['dob']?.isNotEmpty == true ? sheep['dob'] : 'N/A'),
               _detailRow('Dam Tag (Mother)', sheep['damTag']),
               _detailRow('Sire Tag (Father)', sheep['sireTag']),
-              _detailRow('Place of Purchase', sheep['purchasePlace']?.isNotEmpty == true ? sheep['purchasePlace'] : 'N/A'),
-              _detailRow('Body Condition Score', sheep['bcs'] != null ? 'Score ${sheep['bcs']}' : 'N/A'),
+              _detailRow(
+                  'Place of Purchase',
+                  sheep['purchasePlace']?.isNotEmpty == true
+                      ? sheep['purchasePlace']
+                      : 'N/A'),
+              _detailRow('Body Condition Score',
+                  sheep['bcs'] != null ? 'Score ${sheep['bcs']}' : 'N/A'),
               _detailRow('Last Updated', sheep['lastUpdated'] ?? 'N/A'),
             ],
           ),
@@ -102,8 +154,16 @@ class _SheepPageState extends State<SheepPage> {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SizedBox(width: 140, child: Text('$label:', style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.black87))),
-          Expanded(child: Text(value, style: const TextStyle(color: Colors.black54))),
+          SizedBox(
+            width: 140,
+            child: Text(
+              '$label:',
+              style: const TextStyle(
+                  fontWeight: FontWeight.bold, color: Colors.black87),
+            ),
+          ),
+          Expanded(
+              child: Text(value, style: const TextStyle(color: Colors.black54))),
         ],
       ),
     );
@@ -112,7 +172,9 @@ class _SheepPageState extends State<SheepPage> {
   // --- 2. UPDATE DIALOG (Weight & Date Only - Rest Greyed Out) ---
   void _showUpdateWeightDialog(int index) {
     final sheep = _flockList[index];
-    final weightController = TextEditingController(text: sheep['weight'].toString());
+    final String? docId = sheep['id']?.toString();
+    final weightController =
+        TextEditingController(text: sheep['weight'].toString());
     final dateController = TextEditingController(
       text: DateTime.now().toIso8601String().split('T')[0],
     );
@@ -138,7 +200,10 @@ class _SheepPageState extends State<SheepPage> {
           children: [
             const Text(
               'Quick Update: Weight & Date',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF1B5E20)),
+              style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                  color: Color(0xFF1B5E20)),
             ),
             const SizedBox(height: 4),
             const Text(
@@ -146,8 +211,6 @@ class _SheepPageState extends State<SheepPage> {
               style: TextStyle(fontSize: 12, color: Colors.grey),
             ),
             const SizedBox(height: 16),
-
-            // Greyed out fields
             TextField(
               enabled: false,
               decoration: InputDecoration(
@@ -170,8 +233,6 @@ class _SheepPageState extends State<SheepPage> {
               ),
             ),
             const SizedBox(height: 12),
-
-            // Active editable fields
             TextField(
               controller: weightController,
               keyboardType: TextInputType.number,
@@ -189,23 +250,50 @@ class _SheepPageState extends State<SheepPage> {
               ),
             ),
             const SizedBox(height: 20),
-
             SizedBox(
               width: double.infinity,
               height: 48,
               child: ElevatedButton(
-                style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF1B5E20)),
-                onPressed: () {
-                  setState(() {
-                    _flockList[index]['weight'] = double.tryParse(weightController.text.trim()) ?? sheep['weight'];
-                    _flockList[index]['lastUpdated'] = dateController.text.trim();
-                  });
+                style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF1B5E20)),
+                onPressed: () async {
+                  if (docId == null || docId.isEmpty) return;
+                  final double newWeight =
+                      double.tryParse(weightController.text.trim()) ??
+                          sheep['weight'];
+                  final String newDate = dateController.text.trim();
                   Navigator.pop(ctx);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Weight updated and saved successfully!'), backgroundColor: Color(0xFF1B5E20)),
-                  );
+
+                  try {
+                    await FirebaseFirestore.instance
+                        .collection('sheep')
+                        .doc(docId)
+                        .update({
+                      'weight': newWeight,
+                      'lastUpdated': newDate,
+                    });
+                    if (!mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('Weight updated and saved to cloud!'),
+                        backgroundColor: Color(0xFF1B5E20),
+                      ),
+                    );
+                  } catch (e) {
+                    if (!mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text('Failed to update weight: $e'),
+                        backgroundColor: Colors.red,
+                      ),
+                    );
+                  }
                 },
-                child: const Text('Save Weight Update', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                child: const Text(
+                  'Save Weight Update',
+                  style: TextStyle(
+                      color: Colors.white, fontWeight: FontWeight.bold),
+                ),
               ),
             ),
           ],
@@ -217,10 +305,13 @@ class _SheepPageState extends State<SheepPage> {
   // --- 3. EDIT DIALOG (Full Edit of Everything) ---
   void _showEditSheepDialog(int index) {
     final sheep = _flockList[index];
+    final String? docId = sheep['id']?.toString();
     final tagController = TextEditingController(text: sheep['tagNo']);
     final breedController = TextEditingController(text: sheep['breed']);
-    final ageController = TextEditingController(text: sheep['ageMonths'].toString());
-    final weightController = TextEditingController(text: sheep['weight'].toString());
+    final ageController =
+        TextEditingController(text: sheep['ageMonths'].toString());
+    final weightController =
+        TextEditingController(text: sheep['weight'].toString());
     final damController = TextEditingController(text: sheep['damTag']);
     final sireController = TextEditingController(text: sheep['sireTag']);
 
@@ -246,45 +337,93 @@ class _SheepPageState extends State<SheepPage> {
             children: [
               const Text(
                 'Edit Complete Sheep Profile',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF1B5E20)),
+                style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                    color: Color(0xFF1B5E20)),
               ),
               const SizedBox(height: 16),
-              TextField(controller: tagController, decoration: const InputDecoration(labelText: 'Tag Number', border: OutlineInputBorder())),
+              TextField(
+                  controller: tagController,
+                  decoration: const InputDecoration(
+                      labelText: 'Tag Number', border: OutlineInputBorder())),
               const SizedBox(height: 12),
-              TextField(controller: breedController, decoration: const InputDecoration(labelText: 'Breed', border: OutlineInputBorder())),
+              TextField(
+                  controller: breedController,
+                  decoration: const InputDecoration(
+                      labelText: 'Breed', border: OutlineInputBorder())),
               const SizedBox(height: 12),
-              TextField(controller: ageController, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Age (Months)', border: OutlineInputBorder())),
+              TextField(
+                  controller: ageController,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                      labelText: 'Age (Months)',
+                      border: OutlineInputBorder())),
               const SizedBox(height: 12),
-              TextField(controller: weightController, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Weight (kg)', border: OutlineInputBorder())),
+              TextField(
+                  controller: weightController,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                      labelText: 'Weight (kg)', border: OutlineInputBorder())),
               const SizedBox(height: 12),
-              TextField(controller: damController, decoration: const InputDecoration(labelText: 'Dam Tag', border: OutlineInputBorder())),
+              TextField(
+                  controller: damController,
+                  decoration: const InputDecoration(
+                      labelText: 'Dam Tag', border: OutlineInputBorder())),
               const SizedBox(height: 12),
-              TextField(controller: sireController, decoration: const InputDecoration(labelText: 'Sire Tag', border: OutlineInputBorder())),
+              TextField(
+                  controller: sireController,
+                  decoration: const InputDecoration(
+                      labelText: 'Sire Tag', border: OutlineInputBorder())),
               const SizedBox(height: 20),
               SizedBox(
                 width: double.infinity,
                 height: 48,
                 child: ElevatedButton(
-                  style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF1B5E20)),
-                  onPressed: () {
-                    setState(() {
-                      _flockList[index] = {
-                        ...sheep,
+                  style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF1B5E20)),
+                  onPressed: () async {
+                    if (docId == null || docId.isEmpty) return;
+                    Navigator.pop(ctx);
+
+                    try {
+                      await FirebaseFirestore.instance
+                          .collection('sheep')
+                          .doc(docId)
+                          .update({
                         'tagNo': tagController.text.trim(),
                         'breed': breedController.text.trim(),
-                        'ageMonths': int.tryParse(ageController.text.trim()) ?? sheep['ageMonths'],
-                        'weight': double.tryParse(weightController.text.trim()) ?? sheep['weight'],
+                        'ageMonths': int.tryParse(ageController.text.trim()) ??
+                            sheep['ageMonths'],
+                        'weight': double.tryParse(weightController.text.trim()) ??
+                            sheep['weight'],
                         'damTag': damController.text.trim(),
                         'sireTag': sireController.text.trim(),
-                        'lastUpdated': DateTime.now().toIso8601String().split('T')[0],
-                      };
-                    });
-                    Navigator.pop(ctx);
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Sheep profile updated successfully!'), backgroundColor: Color(0xFF1B5E20)),
-                    );
+                        'lastUpdated':
+                            DateTime.now().toIso8601String().split('T')[0],
+                      });
+                      if (!mounted) return;
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Sheep profile updated successfully!'),
+                          backgroundColor: Color(0xFF1B5E20),
+                        ),
+                      );
+                    } catch (e) {
+                      if (!mounted) return;
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text('Failed to update profile: $e'),
+                          backgroundColor: Colors.red,
+                        ),
+                      );
+                    }
                   },
-                  child: const Text('Save Changes', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                  child: const Text(
+                    'Save Changes',
+                    style: TextStyle(
+                        color: Colors.white, fontWeight: FontWeight.bold),
+                  ),
                 ),
               ),
             ],
@@ -300,23 +439,59 @@ class _SheepPageState extends State<SheepPage> {
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (ctx) => const _AddSheepBottomSheet(),
-    ).then((newSheep) {
+    ).then((newSheep) async {
       if (newSheep != null && newSheep is Map<String, dynamic>) {
-        setState(() {
-          _flockList.add(newSheep);
-        });
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Tag #TW-SH-${newSheep['tagNo']} registered successfully!'),
-            backgroundColor: const Color(0xFF1B5E20),
-          ),
-        );
+        final user = FirebaseAuth.instance.currentUser;
+        try {
+          await FirebaseFirestore.instance.collection('sheep').add({
+            ...newSheep,
+            'createdByUid': user?.uid,
+            'createdAt': FieldValue.serverTimestamp(),
+          });
+          if (!mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                  'Tag #TW-SH-${newSheep['tagNo']} saved permanently!'),
+              backgroundColor: const Color(0xFF1B5E20),
+            ),
+          );
+        } catch (e) {
+          if (!mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Could not save sheep record: $e'),
+              backgroundColor: Colors.red,
+            ),
+          );
+        }
       }
     });
   }
 
-  void _deleteSheep(int index) {
-    setState(() => _flockList.removeAt(index));
+  Future<void> _deleteSheep(int index) async {
+    final sheep = _flockList[index];
+    final String? docId = sheep['id']?.toString();
+    if (docId == null || docId.isEmpty) return;
+
+    try {
+      await FirebaseFirestore.instance.collection('sheep').doc(docId).delete();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Deleted Tag #TW-SH-${sheep['tagNo']}'),
+          backgroundColor: Colors.black87,
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Failed to delete sheep record: $e'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
   }
 
   @override
@@ -356,9 +531,9 @@ class _SheepPageState extends State<SheepPage> {
                     child: const Icon(Icons.pets, color: primaryGreen, size: 28),
                   ),
                   const SizedBox(width: 16),
-                  Column(
+                  const Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
-                    children: const [
+                    children: [
                       Text(
                         'Tuiymet Ecofarmers',
                         style: TextStyle(
@@ -380,113 +555,151 @@ class _SheepPageState extends State<SheepPage> {
 
             const SizedBox(height: 20),
 
-            // Sheep Flock List
-            ListView.builder(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              itemCount: _flockList.length,
-              itemBuilder: (context, index) {
-                final item = _flockList[index];
-                final String feed = _calculateRecommendedFeed(item['ageMonths'] ?? 12);
-
-                return Container(
-                  margin: const EdgeInsets.only(bottom: 16),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.90),
-                    borderRadius: BorderRadius.circular(20),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.05),
-                        blurRadius: 10,
-                        offset: const Offset(0, 4),
-                      ),
-                    ],
+            if (_isLoading)
+              const Center(
+                child: Padding(
+                  padding: EdgeInsets.all(32.0),
+                  child: CircularProgressIndicator(),
+                ),
+              )
+            else if (_flockList.isEmpty)
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(24),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.90),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: const Center(
+                  child: Text(
+                    'No sheep records yet. Tap "+ Add Sheep" to register one.',
+                    style: TextStyle(color: Colors.black54, fontSize: 14),
                   ),
-                  child: Material(
-                    color: Colors.transparent,
-                    child: InkWell(
+                ),
+              )
+            else
+              // Sheep Flock List
+              ListView.builder(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                itemCount: _flockList.length,
+                itemBuilder: (context, index) {
+                  final item = _flockList[index];
+                  final String feed =
+                      _calculateRecommendedFeed(item['ageMonths'] ?? 12);
+
+                  return Container(
+                    margin: const EdgeInsets.only(bottom: 16),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.90),
                       borderRadius: BorderRadius.circular(20),
-                      onTap: () => _showSheepDetails(item), // Click tile to view ALL info
-                      child: Padding(
-                        padding: const EdgeInsets.all(18.0),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Text(
-                                  'Tag #TW-SH-${item['tagNo']}',
-                                  style: const TextStyle(
-                                    fontSize: 18,
-                                    fontWeight: FontWeight.bold,
-                                    color: primaryGreen,
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.05),
+                          blurRadius: 10,
+                          offset: const Offset(0, 4),
+                        ),
+                      ],
+                    ),
+                    child: Material(
+                      color: Colors.transparent,
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(20),
+                        onTap: () => _showSheepDetails(item),
+                        child: Padding(
+                          padding: const EdgeInsets.all(18.0),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      'Tag #TW-SH-${item['tagNo']}',
+                                      style: const TextStyle(
+                                        fontSize: 18,
+                                        fontWeight: FontWeight.bold,
+                                        color: primaryGreen,
+                                      ),
+                                    ),
                                   ),
-                                ),
-                                Row(
-                                  children: [
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                                      decoration: BoxDecoration(
-                                        color: primaryGreen.withValues(alpha: 0.1),
-                                        borderRadius: BorderRadius.circular(20),
-                                      ),
-                                      child: Text(
-                                        'Feed: $feed',
-                                        style: const TextStyle(
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.bold,
-                                          color: primaryGreen,
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 6),
-                                    // Update Button (Weight & Date Only)
-                                    IconButton(
-                                      icon: const Icon(Icons.update, color: Colors.blueAccent, size: 20),
-                                      tooltip: 'Update Weight & Date',
-                                      onPressed: () => _showUpdateWeightDialog(index),
-                                    ),
-                                    // Edit Button (Full Edit)
-                                    IconButton(
-                                      icon: const Icon(Icons.edit_outlined, color: primaryGreen, size: 20),
-                                      tooltip: 'Edit Profile',
-                                      onPressed: () => _showEditSheepDialog(index),
-                                    ),
-                                    // Delete Button
-                                    InkWell(
-                                      onTap: () => _deleteSheep(index),
-                                      child: Container(
-                                        padding: const EdgeInsets.all(6),
+                                  Row(
+                                    children: [
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 10, vertical: 6),
                                         decoration: BoxDecoration(
-                                          color: Colors.black.withValues(alpha: 0.05),
-                                          shape: BoxShape.circle,
+                                          color: primaryGreen.withValues(
+                                              alpha: 0.1),
+                                          borderRadius:
+                                              BorderRadius.circular(20),
                                         ),
-                                        child: const Icon(Icons.delete_outline, color: Colors.grey, size: 20),
+                                        child: Text(
+                                          'Feed: $feed',
+                                          style: const TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.bold,
+                                            color: primaryGreen,
+                                          ),
+                                        ),
                                       ),
-                                    ),
-                                  ],
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 10),
-                            Text(
-                              'Breed: ${item['breed']}  |  Age: ${item['ageMonths']} Months  |  Weight: ${item['weight']}kg',
-                              style: const TextStyle(fontSize: 13, color: Colors.black87),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              'Mother Tag: ${item['damTag']} | Last Updated: ${item['lastUpdated'] ?? 'N/A'}',
-                              style: const TextStyle(fontSize: 12, color: Colors.black54),
-                            ),
-                          ],
+                                      const SizedBox(width: 4),
+                                      IconButton(
+                                        icon: const Icon(Icons.update,
+                                            color: Colors.blueAccent,
+                                            size: 20),
+                                        tooltip: 'Update Weight & Date',
+                                        onPressed: () =>
+                                            _showUpdateWeightDialog(index),
+                                      ),
+                                      IconButton(
+                                        icon: const Icon(Icons.edit_outlined,
+                                            color: primaryGreen, size: 20),
+                                        tooltip: 'Edit Profile',
+                                        onPressed: () =>
+                                            _showEditSheepDialog(index),
+                                      ),
+                                      InkWell(
+                                        onTap: () => _deleteSheep(index),
+                                        child: Container(
+                                          padding: const EdgeInsets.all(6),
+                                          decoration: BoxDecoration(
+                                            color: Colors.black
+                                                .withValues(alpha: 0.05),
+                                            shape: BoxShape.circle,
+                                          ),
+                                          child: const Icon(
+                                              Icons.delete_outline,
+                                              color: Colors.grey,
+                                              size: 20),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 10),
+                              Text(
+                                'Breed: ${item['breed']}  |  Age: ${item['ageMonths']} Months  |  Weight: ${item['weight']}kg',
+                                style: const TextStyle(
+                                    fontSize: 13, color: Colors.black87),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                'Mother Tag: ${item['damTag']} | Last Updated: ${item['lastUpdated'] ?? 'N/A'}',
+                                style: const TextStyle(
+                                    fontSize: 12, color: Colors.black54),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                );
-              },
-            ),
+                  );
+                },
+              ),
             const SizedBox(height: 80),
           ],
         ),
@@ -497,7 +710,8 @@ class _SheepPageState extends State<SheepPage> {
         icon: const Icon(Icons.add, color: Colors.white),
         label: const Text(
           'Add Sheep',
-          style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15),
+          style: TextStyle(
+              color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15),
         ),
       ),
     );
@@ -527,9 +741,28 @@ class _AddSheepBottomSheetState extends State<_AddSheepBottomSheet> {
   String _selectedStatus = 'Active';
   int _bodyConditionScore = 3;
 
-  final List<String> _sources = ['Birth', 'Farm', 'Purchase', 'Transfer', 'Donation'];
-  final List<String> _breeds = ['Dorper', 'Blackhead', 'Red Maasai', 'Merino', 'Other'];
-  final List<String> _statuses = ['Active', 'Sold', 'Culled', 'Missing', 'Dead', 'Transferred'];
+  final List<String> _sources = [
+    'Birth',
+    'Farm',
+    'Purchase',
+    'Transfer',
+    'Donation'
+  ];
+  final List<String> _breeds = [
+    'Dorper',
+    'Blackhead',
+    'Red Maasai',
+    'Merino',
+    'Other'
+  ];
+  final List<String> _statuses = [
+    'Active',
+    'Sold',
+    'Culled',
+    'Missing',
+    'Dead',
+    'Transferred'
+  ];
 
   void _submitForm() {
     if (_tagNoController.text.isEmpty) {
@@ -623,16 +856,20 @@ class _AddSheepBottomSheetState extends State<_AddSheepBottomSheet> {
                 const SizedBox(width: 12),
                 const Text(
                   'Register Livestock Sheep Record',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: primaryGreen),
+                  style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                      color: primaryGreen),
                 ),
               ],
             ),
             const SizedBox(height: 20),
 
-            // Acquisition Source Dropdown
             DropdownButtonFormField<String>(
-              value: _selectedSource,
-              items: _sources.map((s) => DropdownMenuItem(value: s, child: Text(s))).toList(),
+              initialValue: _selectedSource,
+              items: _sources
+                  .map((s) => DropdownMenuItem(value: s, child: Text(s)))
+                  .toList(),
               onChanged: (val) => setState(() => _selectedSource = val!),
               decoration: const InputDecoration(
                 labelText: 'Acquisition Source *',
@@ -642,7 +879,6 @@ class _AddSheepBottomSheetState extends State<_AddSheepBottomSheet> {
             ),
             const SizedBox(height: 12),
 
-            // Tag No & Breed
             Row(
               children: [
                 Expanded(
@@ -661,17 +897,19 @@ class _AddSheepBottomSheetState extends State<_AddSheepBottomSheet> {
                 const SizedBox(width: 12),
                 Expanded(
                   child: DropdownButtonFormField<String>(
-                    value: _selectedBreed,
-                    items: _breeds.map((b) => DropdownMenuItem(value: b, child: Text(b))).toList(),
+                    initialValue: _selectedBreed,
+                    items: _breeds
+                        .map((b) => DropdownMenuItem(value: b, child: Text(b)))
+                        .toList(),
                     onChanged: (val) => setState(() => _selectedBreed = val!),
-                    decoration: const InputDecoration(labelText: 'Breed', border: OutlineInputBorder()),
+                    decoration: const InputDecoration(
+                        labelText: 'Breed', border: OutlineInputBorder()),
                   ),
                 ),
               ],
             ),
             const SizedBox(height: 12),
 
-            // Weight & Gender
             Row(
               children: [
                 Expanded(
@@ -688,17 +926,19 @@ class _AddSheepBottomSheetState extends State<_AddSheepBottomSheet> {
                 const SizedBox(width: 12),
                 Expanded(
                   child: DropdownButtonFormField<String>(
-                    value: _selectedGender,
-                    items: ['Female', 'Male'].map((g) => DropdownMenuItem(value: g, child: Text(g))).toList(),
+                    initialValue: _selectedGender,
+                    items: ['Female', 'Male']
+                        .map((g) => DropdownMenuItem(value: g, child: Text(g)))
+                        .toList(),
                     onChanged: (val) => setState(() => _selectedGender = val!),
-                    decoration: const InputDecoration(labelText: 'Gender', border: OutlineInputBorder()),
+                    decoration: const InputDecoration(
+                        labelText: 'Gender', border: OutlineInputBorder()),
                   ),
                 ),
               ],
             ),
             const SizedBox(height: 12),
 
-            // Dynamic Inputs
             if (_selectedSource == 'Birth') ...[
               Row(
                 children: [
@@ -772,19 +1012,30 @@ class _AddSheepBottomSheetState extends State<_AddSheepBottomSheet> {
                 children: [
                   Expanded(
                     child: DropdownButtonFormField<int>(
-                      value: _bodyConditionScore,
-                      items: [1, 2, 3, 4, 5].map((score) => DropdownMenuItem(value: score, child: Text('Score $score'))).toList(),
-                      onChanged: (val) => setState(() => _bodyConditionScore = val!),
-                      decoration: const InputDecoration(labelText: 'Body Condition (1-5)', border: OutlineInputBorder()),
+                      initialValue: _bodyConditionScore,
+                      items: [1, 2, 3, 4, 5]
+                          .map((score) => DropdownMenuItem(
+                              value: score, child: Text('Score $score')))
+                          .toList(),
+                      onChanged: (val) =>
+                          setState(() => _bodyConditionScore = val!),
+                      decoration: const InputDecoration(
+                          labelText: 'Body Condition (1-5)',
+                          border: OutlineInputBorder()),
                     ),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
                     child: DropdownButtonFormField<String>(
-                      value: _selectedStatus,
-                      items: _statuses.map((st) => DropdownMenuItem(value: st, child: Text(st))).toList(),
-                      onChanged: (val) => setState(() => _selectedStatus = val!),
-                      decoration: const InputDecoration(labelText: 'Status', border: OutlineInputBorder()),
+                      initialValue: _selectedStatus,
+                      items: _statuses
+                          .map((st) =>
+                              DropdownMenuItem(value: st, child: Text(st)))
+                          .toList(),
+                      onChanged: (val) =>
+                          setState(() => _selectedStatus = val!),
+                      decoration: const InputDecoration(
+                          labelText: 'Status', border: OutlineInputBorder()),
                     ),
                   ),
                 ],
@@ -806,10 +1057,15 @@ class _AddSheepBottomSheetState extends State<_AddSheepBottomSheet> {
                   const SizedBox(width: 12),
                   Expanded(
                     child: DropdownButtonFormField<String>(
-                      value: _selectedStatus,
-                      items: _statuses.map((st) => DropdownMenuItem(value: st, child: Text(st))).toList(),
-                      onChanged: (val) => setState(() => _selectedStatus = val!),
-                      decoration: const InputDecoration(labelText: 'Status', border: OutlineInputBorder()),
+                      initialValue: _selectedStatus,
+                      items: _statuses
+                          .map((st) =>
+                              DropdownMenuItem(value: st, child: Text(st)))
+                          .toList(),
+                      onChanged: (val) =>
+                          setState(() => _selectedStatus = val!),
+                      decoration: const InputDecoration(
+                          labelText: 'Status', border: OutlineInputBorder()),
                     ),
                   ),
                 ],
@@ -824,13 +1080,17 @@ class _AddSheepBottomSheetState extends State<_AddSheepBottomSheet> {
               child: ElevatedButton.icon(
                 style: ElevatedButton.styleFrom(
                   backgroundColor: primaryGreen,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14)),
                 ),
                 onPressed: _submitForm,
                 icon: const Icon(Icons.add_circle_outline, color: Colors.white),
                 label: const Text(
                   'Add Sheep Record',
-                  style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
+                  style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold),
                 ),
               ),
             ),
