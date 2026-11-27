@@ -59,7 +59,8 @@ class DashboardPage extends StatelessWidget {
       {
         'index': 5,
         'title': 'Sheep Livestock',
-        'subtitle': 'Track personal flock registry, breeding, and farm inventory.',
+        'subtitle':
+            'Track personal flock registry, breeding, and farm inventory.',
         'icon': Icons.pets,
         'color': const Color(0xFF43A047),
       },
@@ -73,77 +74,101 @@ class DashboardPage extends StatelessWidget {
       {
         'index': 7,
         'title': 'Health Records',
-        'subtitle': 'Log treatments, symptoms, drugs, dosages, and follow-ups.',
+        'subtitle':
+            'Log treatments, symptoms, drugs, dosages, and follow-ups.',
         'icon': Icons.health_and_safety_outlined,
         'color': const Color(0xFF1B5E20),
       },
       {
-  'index': 8,
-  'title': 'Breeding Management',
-  'subtitle': 'Manage ewe/ram mating, gestation alerts, and pedigree records.',
-  'icon': Icons.family_restroom,
-  'color': const Color(0xFF2E7D32),
+        'index': 8,
+        'title': 'Breeding Management',
+        'subtitle':
+            'Manage ewe/ram mating, gestation alerts, and pedigree records.',
+        'icon': Icons.family_restroom,
+        'color': const Color(0xFF2E7D32),
       },
       {
-  'index': 9,
-  'title': 'Management Notes',
-  'subtitle': 'Downloadable guides on housing, newborn care, and disease protocols.',
-  'icon': Icons.menu_book_outlined,
-  'color': const Color(0xFF1B5E20),
-},
-{
-      'index': 10,
-      'title': 'Nutrition & Feeds',
-      'subtitle': 'Interactive DMI calculator and daily feed intake guides.',
-      'icon': Icons.set_meal_outlined,
-      'color': const Color(0xFF2E7D32),
-    },
+        'index': 9,
+        'title': 'Management Notes',
+        'subtitle':
+            'Downloadable guides on housing, newborn care, and disease protocols.',
+        'icon': Icons.menu_book_outlined,
+        'color': const Color(0xFF1B5E20),
+      },
+      {
+        'index': 10,
+        'title': 'Nutrition & Feeds',
+        'subtitle': 'Interactive DMI calculator and daily feed intake guides.',
+        'icon': Icons.set_meal_outlined,
+        'color': const Color(0xFF2E7D32),
+      },
     ];
 
     // Filter tiles strictly matching the Admin's selected indexes for this role
     final visibleModules = userRole == 'Admin'
         ? allModules
-        : allModules.where((m) => activeModuleIndexes.contains(m['index'])).toList();
+        : allModules
+            .where((m) => activeModuleIndexes.contains(m['index']))
+            .toList();
 
     return Stack(
       children: [
         SingleChildScrollView(
-          padding: const EdgeInsets.all(24.0),
+          padding: const EdgeInsets.all(16.0),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Header Card
+              // Header Card (Overflow-Safe)
               Container(
-                padding: const EdgeInsets.all(20),
+                width: double.infinity,
+                padding: const EdgeInsets.all(18),
                 decoration: BoxDecoration(
                   color: Colors.white.withValues(alpha: 0.88),
                   borderRadius: BorderRadius.circular(20),
                 ),
                 child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'Tuiymet Ecofarmers Hub',
-                          style: TextStyle(
-                            fontSize: 24,
-                            fontWeight: FontWeight.bold,
-                            color: primaryGreen,
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Tuiymet Ecofarmers Hub',
+                            style: TextStyle(
+                              fontSize: 21,
+                              fontWeight: FontWeight.bold,
+                              color: primaryGreen,
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          'Position: $userRole — Select an accessible workspace tile below.',
-                          style: const TextStyle(color: Colors.black54),
-                        ),
-                      ],
+                          const SizedBox(height: 4),
+                          Text(
+                            'Position: $userRole — Select an accessible workspace tile below.',
+                            style: const TextStyle(
+                              fontSize: 13,
+                              color: Colors.black54,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
+                    const SizedBox(width: 8),
                     Chip(
-                      avatar: Icon(isGranted ? Icons.verified_user : Icons.lock, color: Colors.white, size: 16),
-                      label: Text(userRole, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-                      backgroundColor: isGranted ? primaryGreen : Colors.redAccent,
+                      avatar: Icon(
+                        isGranted ? Icons.verified_user : Icons.lock,
+                        color: Colors.white,
+                        size: 16,
+                      ),
+                      label: Text(
+                        userRole,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 12,
+                        ),
+                      ),
+                      backgroundColor:
+                          isGranted ? primaryGreen : Colors.redAccent,
                     ),
                   ],
                 ),
@@ -151,67 +176,33 @@ class DashboardPage extends StatelessWidget {
 
               const SizedBox(height: 20),
 
-              // Overview Bar
-              Row(
-                children: [
-                  Expanded(
-                    child: Container(
-                      padding: const EdgeInsets.all(16),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.88),
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                      child: Row(
-                        children: [
-                          CircleAvatar(
-                            backgroundColor: primaryGreen.withValues(alpha: 0.12),
-                            child: const Icon(Icons.group, color: primaryGreen),
-                          ),
-                          const SizedBox(width: 12),
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text('Registered Members', style: TextStyle(fontSize: 12, color: Colors.grey)),
-                              const SizedBox(height: 2),
-                              Text(
-                                '$memberCount Active',
-                                style: const TextStyle(
-                                  fontSize: 18,
-                                  fontWeight: FontWeight.bold,
-                                  color: primaryGreen,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-
-              const SizedBox(height: 24),
-
               // Dynamic Tiles Dashboard Grid
               if (visibleModules.isEmpty)
                 Container(
                   width: double.infinity,
-                  padding: const EdgeInsets.all(32),
+                  padding: const EdgeInsets.all(28),
                   decoration: BoxDecoration(
                     color: Colors.white.withValues(alpha: 0.88),
                     borderRadius: BorderRadius.circular(20),
                   ),
                   child: Column(
                     children: const [
-                      Icon(Icons.dashboard_customize_outlined, size: 48, color: Colors.grey),
+                      Icon(Icons.dashboard_customize_outlined,
+                          size: 48, color: Colors.grey),
                       SizedBox(height: 12),
                       Text(
                         'No Workspace Modules Assigned',
-                        style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.black87),
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.black87,
+                        ),
                       ),
                       SizedBox(height: 4),
                       Text(
                         'The System Administrator has not assigned any workspace tiles to this role yet.',
+                        textAlign: TextAlign.center,
                         style: TextStyle(fontSize: 12, color: Colors.black54),
                       ),
                     ],
@@ -226,19 +217,23 @@ class DashboardPage extends StatelessWidget {
                     maxCrossAxisExtent: 320,
                     mainAxisSpacing: 16,
                     crossAxisSpacing: 16,
-                    childAspectRatio: 1.3,
+                    childAspectRatio: 1.25,
                   ),
                   itemBuilder: (context, index) {
                     final item = visibleModules[index];
                     return InkWell(
-                      onTap: isGranted ? () => onSelectModule(item['index']) : null,
+                      onTap: isGranted
+                          ? () => onSelectModule(item['index'])
+                          : null,
                       borderRadius: BorderRadius.circular(20),
                       child: Container(
-                        padding: const EdgeInsets.all(20),
+                        padding: const EdgeInsets.all(18),
                         decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: isGranted ? 0.90 : 0.5),
+                          color: Colors.white.withValues(
+                              alpha: isGranted ? 0.90 : 0.5),
                           borderRadius: BorderRadius.circular(20),
-                          border: Border.all(color: Colors.white.withValues(alpha: 0.4)),
+                          border: Border.all(
+                              color: Colors.white.withValues(alpha: 0.4)),
                           boxShadow: [
                             BoxShadow(
                               color: Colors.black.withValues(alpha: 0.05),
@@ -255,10 +250,16 @@ class DashboardPage extends StatelessWidget {
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
                                 CircleAvatar(
-                                  backgroundColor: (item['color'] as Color).withValues(alpha: 0.15),
-                                  child: Icon(item['icon'], color: item['color']),
+                                  backgroundColor: (item['color'] as Color)
+                                      .withValues(alpha: 0.15),
+                                  child: Icon(item['icon'],
+                                      color: item['color']),
                                 ),
-                                Icon(isGranted ? Icons.arrow_forward_ios : Icons.lock, size: 16, color: Colors.grey),
+                                Icon(
+                                  isGranted ? Icons.arrow_forward_ios : Icons.lock,
+                                  size: 16,
+                                  color: Colors.grey,
+                                ),
                               ],
                             ),
                             Column(
@@ -266,8 +267,10 @@ class DashboardPage extends StatelessWidget {
                               children: [
                                 Text(
                                   item['title'],
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(
-                                    fontSize: 18,
+                                    fontSize: 17,
                                     fontWeight: FontWeight.bold,
                                     color: Colors.black87,
                                   ),
@@ -275,7 +278,8 @@ class DashboardPage extends StatelessWidget {
                                 const SizedBox(height: 4),
                                 Text(
                                   item['subtitle'],
-                                  style: const TextStyle(fontSize: 12, color: Colors.black54),
+                                  style: const TextStyle(
+                                      fontSize: 12, color: Colors.black54),
                                   maxLines: 2,
                                   overflow: TextOverflow.ellipsis,
                                 ),
@@ -297,8 +301,8 @@ class DashboardPage extends StatelessWidget {
               color: Colors.black.withValues(alpha: 0.45),
               child: Center(
                 child: Container(
-                  margin: const EdgeInsets.all(32),
-                  padding: const EdgeInsets.all(28),
+                  margin: const EdgeInsets.all(24),
+                  padding: const EdgeInsets.all(24),
                   decoration: BoxDecoration(
                     color: Colors.white,
                     borderRadius: BorderRadius.circular(24),
@@ -306,11 +310,17 @@ class DashboardPage extends StatelessWidget {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: const [
-                      Icon(Icons.lock_clock_outlined, size: 56, color: Colors.redAccent),
+                      Icon(Icons.lock_clock_outlined,
+                          size: 56, color: Colors.redAccent),
                       SizedBox(height: 16),
                       Text(
                         'Access Pending Admin Approval',
-                        style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Colors.black87),
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.black87,
+                        ),
                       ),
                       SizedBox(height: 8),
                       Text(
