@@ -131,18 +131,31 @@ class _BreedingPageState extends State<BreedingPage>
     );
   }
 
-  Future<void> _saveEweRecord(Map<String, dynamic> record) async {
+  Future<void> _saveEweRecord(
+    Map<String, dynamic> record, {
+    String? docId,
+  }) async {
     final user = FirebaseAuth.instance.currentUser;
     try {
-      await FirebaseFirestore.instance.collection('breeding_ewes').add({
-        ...record,
-        'recordedByUid': user?.uid,
-        'createdAt': FieldValue.serverTimestamp(),
-      });
+      final col = FirebaseFirestore.instance.collection('breeding_ewes');
+      if (docId != null && docId.isNotEmpty) {
+        await col.doc(docId).update({
+          ...record,
+          'updatedAt': FieldValue.serverTimestamp(),
+        });
+      } else {
+        await col.add({
+          ...record,
+          'recordedByUid': user?.uid,
+          'createdAt': FieldValue.serverTimestamp(),
+        });
+      }
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Saved ewe record ${record['eweId']} permanently!'),
+          content: Text(docId != null
+              ? 'Updated ewe record ${record['eweId']}!'
+              : 'Saved ewe record ${record['eweId']} permanently!'),
           backgroundColor: const Color(0xFF1B5E20),
         ),
       );
@@ -157,18 +170,77 @@ class _BreedingPageState extends State<BreedingPage>
     }
   }
 
-  Future<void> _saveRamRecord(Map<String, dynamic> record) async {
-    final user = FirebaseAuth.instance.currentUser;
+  Future<void> _deleteEweRecord(Map<String, dynamic> ewe) async {
+    final String? docId = ewe['id']?.toString();
+    if (docId == null || docId.isEmpty) return;
+
+    final bool? confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Delete Ewe Record'),
+        content: Text(
+            'Are you sure you want to delete the breeding record for Ewe ${ewe['eweId']}?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.redAccent),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Delete', style: TextStyle(color: Colors.white)),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true) return;
+
     try {
-      await FirebaseFirestore.instance.collection('breeding_rams').add({
-        ...record,
-        'recordedByUid': user?.uid,
-        'createdAt': FieldValue.serverTimestamp(),
-      });
+      await FirebaseFirestore.instance
+          .collection('breeding_ewes')
+          .doc(docId)
+          .delete();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Deleted ewe record ${ewe['eweId']}')),
+      );
+    } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Saved ram record ${record['ramId']} permanently!'),
+          content: Text('Could not delete ewe record: $e'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
+  }
+
+  Future<void> _saveRamRecord(
+    Map<String, dynamic> record, {
+    String? docId,
+  }) async {
+    final user = FirebaseAuth.instance.currentUser;
+    try {
+      final col = FirebaseFirestore.instance.collection('breeding_rams');
+      if (docId != null && docId.isNotEmpty) {
+        await col.doc(docId).update({
+          ...record,
+          'updatedAt': FieldValue.serverTimestamp(),
+        });
+      } else {
+        await col.add({
+          ...record,
+          'recordedByUid': user?.uid,
+          'createdAt': FieldValue.serverTimestamp(),
+        });
+      }
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(docId != null
+              ? 'Updated ram record ${record['ramId']}!'
+              : 'Saved ram record ${record['ramId']} permanently!'),
           backgroundColor: const Color(0xFF1B5E20),
         ),
       );
@@ -183,23 +255,94 @@ class _BreedingPageState extends State<BreedingPage>
     }
   }
 
-  // --- EWE MODAL FORM ---
-  void _showAddEweDialog() {
-    final eweIdController = TextEditingController();
-    final ramIdController = TextEditingController();
-    final matingDateController = TextEditingController();
-    final ageController = TextEditingController();
-    final pregnanciesController = TextEditingController();
-    final lambingsController = TextEditingController();
-    final attemptsController = TextEditingController();
-    final heatDateController = TextEditingController();
-    final lastLambingDateController = TextEditingController();
+  Future<void> _deleteRamRecord(Map<String, dynamic> ram) async {
+    final String? docId = ram['id']?.toString();
+    if (docId == null || docId.isEmpty) return;
 
-    String matingMethod = 'Natural';
-    String lambsBorn = 'Single';
-    String pregnancyDiagnosis = 'Yes';
-    String reproductiveProblem = 'No';
-    String pregnancyStatus = 'Yes';
+    final bool? confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Delete Ram Record'),
+        content: Text(
+            'Are you sure you want to delete the registry record for Ram ${ram['ramId']}?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.redAccent),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Delete', style: TextStyle(color: Colors.white)),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true) return;
+
+    try {
+      await FirebaseFirestore.instance
+          .collection('breeding_rams')
+          .doc(docId)
+          .delete();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Deleted ram record ${ram['ramId']}')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Could not delete ram record: $e'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
+  }
+
+  // --- EWE MODAL FORM (Add & Edit) ---
+  void _showEweDialog({Map<String, dynamic>? existing}) {
+    final String? docId = existing?['id']?.toString();
+    final eweIdController =
+        TextEditingController(text: existing?['eweId']?.toString() ?? '');
+    final ramIdController =
+        TextEditingController(text: existing?['ramId']?.toString() ?? '');
+    final matingDateController =
+        TextEditingController(text: existing?['matingDate']?.toString() ?? '');
+    final ageController =
+        TextEditingController(text: existing?['age']?.toString() ?? '');
+    final pregnanciesController =
+        TextEditingController(text: existing?['pregnancies']?.toString() ?? '');
+    final lambingsController =
+        TextEditingController(text: existing?['lambings']?.toString() ?? '');
+    final attemptsController = TextEditingController(
+        text: existing?['matingAttempts']?.toString() ?? '');
+    final heatDateController =
+        TextEditingController(text: existing?['heatDate']?.toString() ?? '');
+    final lastLambingDateController = TextEditingController(
+        text: existing?['lastLambingDate']?.toString() ?? '');
+
+    String matingMethod =
+        ['Natural', 'AI'].contains(existing?['matingMethod'])
+            ? existing!['matingMethod'].toString()
+            : 'Natural';
+    String lambsBorn =
+        ['Single', 'Twins', 'Triplets'].contains(existing?['lambsBorn'])
+            ? existing!['lambsBorn'].toString()
+            : 'Single';
+    String pregnancyDiagnosis =
+        ['Yes', 'No'].contains(existing?['pregnancyDiagnosis'])
+            ? existing!['pregnancyDiagnosis'].toString()
+            : 'Yes';
+    String reproductiveProblem =
+        ['Yes', 'No'].contains(existing?['reproductiveProblem'])
+            ? existing!['reproductiveProblem'].toString()
+            : 'No';
+    String pregnancyStatus =
+        ['Yes', 'No'].contains(existing?['pregnancyStatus'])
+            ? existing!['pregnancyStatus'].toString()
+            : 'Yes';
 
     showModalBottomSheet(
       context: context,
@@ -226,9 +369,11 @@ class _BreedingPageState extends State<BreedingPage>
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
-                    'Record Ewe Breeding Details',
-                    style: TextStyle(
+                  Text(
+                    docId != null
+                        ? 'Edit Ewe Breeding Details'
+                        : 'Record Ewe Breeding Details',
+                    style: const TextStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.bold,
                         color: primaryGreen),
@@ -271,6 +416,7 @@ class _BreedingPageState extends State<BreedingPage>
                       Expanded(
                         child: DropdownButtonFormField<String>(
                           initialValue: matingMethod,
+                          isExpanded: true,
                           items: ['Natural', 'AI']
                               .map((m) =>
                                   DropdownMenuItem(value: m, child: Text(m)))
@@ -323,6 +469,7 @@ class _BreedingPageState extends State<BreedingPage>
                       Expanded(
                         child: DropdownButtonFormField<String>(
                           initialValue: lambsBorn,
+                          isExpanded: true,
                           items: ['Single', 'Twins', 'Triplets']
                               .map((l) =>
                                   DropdownMenuItem(value: l, child: Text(l)))
@@ -365,6 +512,7 @@ class _BreedingPageState extends State<BreedingPage>
                       Expanded(
                         child: DropdownButtonFormField<String>(
                           initialValue: pregnancyDiagnosis,
+                          isExpanded: true,
                           items: ['Yes', 'No']
                               .map((p) =>
                                   DropdownMenuItem(value: p, child: Text(p)))
@@ -380,6 +528,7 @@ class _BreedingPageState extends State<BreedingPage>
                       Expanded(
                         child: DropdownButtonFormField<String>(
                           initialValue: pregnancyStatus,
+                          isExpanded: true,
                           items: ['Yes', 'No']
                               .map((s) =>
                                   DropdownMenuItem(value: s, child: Text(s)))
@@ -408,6 +557,7 @@ class _BreedingPageState extends State<BreedingPage>
                       Expanded(
                         child: DropdownButtonFormField<String>(
                           initialValue: reproductiveProblem,
+                          isExpanded: true,
                           items: ['Yes', 'No']
                               .map((r) =>
                                   DropdownMenuItem(value: r, child: Text(r)))
@@ -454,10 +604,11 @@ class _BreedingPageState extends State<BreedingPage>
                           'pregnancyStatus': pregnancyStatus,
                         };
                         Navigator.pop(ctx);
-                        await _saveEweRecord(record);
+                        await _saveEweRecord(record, docId: docId);
                       },
-                      child: const Text('Save Ewe Record',
-                          style: TextStyle(
+                      child: Text(
+                          docId != null ? 'Update Ewe Record' : 'Save Ewe Record',
+                          style: const TextStyle(
                               color: Colors.white, fontWeight: FontWeight.bold)),
                     ),
                   ),
@@ -470,20 +621,36 @@ class _BreedingPageState extends State<BreedingPage>
     );
   }
 
-  // --- RAM MODAL FORM ---
-  void _showAddRamDialog() {
-    final ramIdController = TextEditingController();
-    final ageController = TextEditingController();
-    final breedController = TextEditingController();
-    final weightController = TextEditingController();
-    final bcsController = TextEditingController();
-    final servedController = TextEditingController();
-    final sireController = TextEditingController();
-    final damController = TextEditingController();
-    final introDateController = TextEditingController();
+  // --- RAM MODAL FORM (Add & Edit) ---
+  void _showRamDialog({Map<String, dynamic>? existing}) {
+    final String? docId = existing?['id']?.toString();
+    final ramIdController =
+        TextEditingController(text: existing?['ramId']?.toString() ?? '');
+    final ageController =
+        TextEditingController(text: existing?['age']?.toString() ?? '');
+    final breedController =
+        TextEditingController(text: existing?['breed']?.toString() ?? '');
+    final weightController =
+        TextEditingController(text: existing?['bodyWeight']?.toString() ?? '');
+    final bcsController =
+        TextEditingController(text: existing?['bcs']?.toString() ?? '');
+    final servedController =
+        TextEditingController(text: existing?['ewesServed']?.toString() ?? '');
+    final sireController =
+        TextEditingController(text: existing?['sire']?.toString() ?? '');
+    final damController =
+        TextEditingController(text: existing?['dam']?.toString() ?? '');
+    final introDateController = TextEditingController(
+        text: existing?['dateIntroduced']?.toString() ?? '');
 
-    String breedingPerformance = 'Good';
-    String source = 'Farm';
+    String breedingPerformance =
+        ['Good', 'Poor'].contains(existing?['breedingPerformance'])
+            ? existing!['breedingPerformance'].toString()
+            : 'Good';
+    String source =
+        ['Farm', 'Borrowed', 'Transfer'].contains(existing?['source'])
+            ? existing!['source'].toString()
+            : 'Farm';
 
     showModalBottomSheet(
       context: context,
@@ -510,9 +677,11 @@ class _BreedingPageState extends State<BreedingPage>
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
-                    'Record Ram Profile Details',
-                    style: TextStyle(
+                  Text(
+                    docId != null
+                        ? 'Edit Ram Profile Details'
+                        : 'Record Ram Profile Details',
+                    style: const TextStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.bold,
                         color: primaryGreen),
@@ -574,6 +743,7 @@ class _BreedingPageState extends State<BreedingPage>
                       Expanded(
                         child: DropdownButtonFormField<String>(
                           initialValue: breedingPerformance,
+                          isExpanded: true,
                           items: ['Good', 'Poor']
                               .map((bp) =>
                                   DropdownMenuItem(value: bp, child: Text(bp)))
@@ -603,6 +773,7 @@ class _BreedingPageState extends State<BreedingPage>
                       Expanded(
                         child: DropdownButtonFormField<String>(
                           initialValue: source,
+                          isExpanded: true,
                           items: ['Farm', 'Borrowed', 'Transfer']
                               .map((s) =>
                                   DropdownMenuItem(value: s, child: Text(s)))
@@ -666,10 +837,11 @@ class _BreedingPageState extends State<BreedingPage>
                           'source': source,
                         };
                         Navigator.pop(ctx);
-                        await _saveRamRecord(record);
+                        await _saveRamRecord(record, docId: docId);
                       },
-                      child: const Text('Save Ram Record',
-                          style: TextStyle(
+                      child: Text(
+                          docId != null ? 'Update Ram Record' : 'Save Ram Record',
+                          style: const TextStyle(
                               color: Colors.white, fontWeight: FontWeight.bold)),
                     ),
                   ),
@@ -729,17 +901,21 @@ class _BreedingPageState extends State<BreedingPage>
                   child: Column(
                     children: [
                       Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          const Text('Ewe Breeding Records',
+                          const Expanded(
+                            child: Text(
+                              'Ewe Breeding Records',
                               style: TextStyle(
                                   fontSize: 18,
                                   fontWeight: FontWeight.bold,
-                                  color: Colors.white)),
+                                  color: Colors.white),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
                           ElevatedButton.icon(
                             style: ElevatedButton.styleFrom(
                                 backgroundColor: primaryGreen),
-                            onPressed: _showAddEweDialog,
+                            onPressed: () => _showEweDialog(),
                             icon: const Icon(Icons.add, color: Colors.white),
                             label: const Text('Add Ewe Record',
                                 style: TextStyle(color: Colors.white)),
@@ -789,14 +965,16 @@ class _BreedingPageState extends State<BreedingPage>
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Row(
-                                    mainAxisAlignment:
-                                        MainAxisAlignment.spaceBetween,
                                     children: [
-                                      Text(
+                                      Expanded(
+                                        child: Text(
                                           'Ewe ID: ${ewe['eweId']} | Ram Served: ${ewe['ramId']}',
                                           style: const TextStyle(
                                               fontWeight: FontWeight.bold,
-                                              fontSize: 16)),
+                                              fontSize: 16),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
                                       Chip(
                                         label: Text(
                                           isPregnant
@@ -850,6 +1028,30 @@ class _BreedingPageState extends State<BreedingPage>
                                       ),
                                     ),
                                   ],
+                                  const SizedBox(height: 10),
+                                  Row(
+                                    mainAxisAlignment: MainAxisAlignment.end,
+                                    children: [
+                                      TextButton.icon(
+                                        onPressed: () =>
+                                            _showEweDialog(existing: ewe),
+                                        icon: const Icon(Icons.edit_outlined,
+                                            size: 18, color: primaryGreen),
+                                        label: const Text('Edit',
+                                            style:
+                                                TextStyle(color: primaryGreen)),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      TextButton.icon(
+                                        onPressed: () => _deleteEweRecord(ewe),
+                                        icon: const Icon(Icons.delete_outline,
+                                            size: 18, color: Colors.redAccent),
+                                        label: const Text('Delete',
+                                            style: TextStyle(
+                                                color: Colors.redAccent)),
+                                      ),
+                                    ],
+                                  ),
                                 ],
                               ),
                             );
@@ -865,17 +1067,21 @@ class _BreedingPageState extends State<BreedingPage>
                   child: Column(
                     children: [
                       Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          const Text('Ram Registry Records',
+                          const Expanded(
+                            child: Text(
+                              'Ram Registry Records',
                               style: TextStyle(
                                   fontSize: 18,
                                   fontWeight: FontWeight.bold,
-                                  color: Colors.white)),
+                                  color: Colors.white),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
                           ElevatedButton.icon(
                             style: ElevatedButton.styleFrom(
                                 backgroundColor: primaryGreen),
-                            onPressed: _showAddRamDialog,
+                            onPressed: () => _showRamDialog(),
                             icon: const Icon(Icons.add, color: Colors.white),
                             label: const Text('Add Ram Record',
                                 style: TextStyle(color: Colors.white)),
@@ -920,14 +1126,16 @@ class _BreedingPageState extends State<BreedingPage>
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Row(
-                                    mainAxisAlignment:
-                                        MainAxisAlignment.spaceBetween,
                                     children: [
-                                      Text(
+                                      Expanded(
+                                        child: Text(
                                           'Ram ID: ${ram['ramId']} (${ram['breed']})',
                                           style: const TextStyle(
                                               fontWeight: FontWeight.bold,
-                                              fontSize: 16)),
+                                              fontSize: 16),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
                                       Chip(
                                         label: Text(
                                             'Performance: ${ram['breedingPerformance']}',
@@ -948,6 +1156,30 @@ class _BreedingPageState extends State<BreedingPage>
                                       'Ewes Served: ${ram['ewesServed']} | Source: ${ram['source']} | Date Intro: ${ram['dateIntroduced']}'),
                                   Text(
                                       'Pedigree: Sire (${ram['sire']}) x Dam (${ram['dam']})'),
+                                  const SizedBox(height: 10),
+                                  Row(
+                                    mainAxisAlignment: MainAxisAlignment.end,
+                                    children: [
+                                      TextButton.icon(
+                                        onPressed: () =>
+                                            _showRamDialog(existing: ram),
+                                        icon: const Icon(Icons.edit_outlined,
+                                            size: 18, color: primaryGreen),
+                                        label: const Text('Edit',
+                                            style:
+                                                TextStyle(color: primaryGreen)),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      TextButton.icon(
+                                        onPressed: () => _deleteRamRecord(ram),
+                                        icon: const Icon(Icons.delete_outline,
+                                            size: 18, color: Colors.redAccent),
+                                        label: const Text('Delete',
+                                            style: TextStyle(
+                                                color: Colors.redAccent)),
+                                      ),
+                                    ],
+                                  ),
                                 ],
                               ),
                             );
