@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -18,6 +19,7 @@ import 'breeding_page.dart';
 import 'admin_page.dart';
 import 'notes_page.dart';
 import 'nutrition_page.dart';
+import 'public_website_page.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -33,8 +35,15 @@ void main() async {
   runApp(const TuiymetApp());
 }
 
-class TuiymetApp extends StatelessWidget {
+class TuiymetApp extends StatefulWidget {
   const TuiymetApp({super.key});
+
+  @override
+  State<TuiymetApp> createState() => _TuiymetAppState();
+}
+
+class _TuiymetAppState extends State<TuiymetApp> {
+  bool _showAuthScreen = !kIsWeb;
 
   @override
   Widget build(BuildContext context) {
@@ -65,14 +74,27 @@ class TuiymetApp extends StatelessWidget {
               body: Center(child: CircularProgressIndicator()),
             );
           }
-          return snapshot.hasData
-              ? const MainNavigationScreen()
-              : const LoginPage();
+          if (snapshot.hasData) {
+            return const MainNavigationScreen();
+          }
+          if (!_showAuthScreen && kIsWeb) {
+            return PublicWebsitePage(
+              onOpenLogin: () => setState(() => _showAuthScreen = true),
+              onOpenSignUp: () => setState(() => _showAuthScreen = true),
+            );
+          }
+          return const LoginPage();
         },
       ),
       routes: {
         '/login': (context) => const LoginPage(),
         '/home': (context) => const MainNavigationScreen(),
+        '/website': (context) => PublicWebsitePage(
+              onOpenLogin: () =>
+                  Navigator.pushReplacementNamed(context, '/login'),
+              onOpenSignUp: () =>
+                  Navigator.pushReplacementNamed(context, '/login'),
+            ),
       },
     );
   }
@@ -87,6 +109,7 @@ class MainNavigationScreen extends StatefulWidget {
 
 class _MainNavigationScreenState extends State<MainNavigationScreen> {
   int _currentIndex = 0;
+  bool _initialRouteApplied = false;
 
   // ---- Live data from Firestore ----
   String _storedRole = 'Member';
@@ -166,6 +189,15 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
           _isGranted = (d?['isGranted'] as bool?) ?? false;
           _myName = (d?['name'] as String?) ?? '';
           _roleLoaded = true;
+
+          // Take approved regular Members straight to the Members Page (index 4)
+          if (!_initialRouteApplied &&
+              _storedRole != 'Admin' &&
+              _position == 'Member' &&
+              _isGranted) {
+            _currentIndex = 4;
+            _initialRouteApplied = true;
+          }
         });
         _syncAppointmentsListener();
       },
