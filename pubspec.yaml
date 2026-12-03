@@ -71,6 +71,7 @@ flutter:
   assets:
   - assets/sheep.jpeg
   - assets/logo.jpeg
+  - assets/website_bg.jpeg
   #   - images/a_dot_burr.jpeg
   #   - images/a_dot_ham.jpeg
 
