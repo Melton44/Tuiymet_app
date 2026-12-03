@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 class PublicWebsitePage extends StatefulWidget {
@@ -22,39 +23,77 @@ class _PublicWebsitePageState extends State<PublicWebsitePage> {
   final _contactPhoneController = TextEditingController();
   final _contactMessageController = TextEditingController();
 
+  final ScrollController _notesScrollController = ScrollController();
+  final ScrollController _productsScrollController = ScrollController();
+
   static const Color primaryGreen = Color(0xFF1B5E20);
   static const Color accentGreen = Color(0xFF2E7D32);
 
-  static const List<Map<String, String>> _publicManagementNotes = [
+  static const List<Map<String, dynamic>> _structuredManagementNotes = [
     {
-      'title': '1. Sheep Housing & Shelter Standards',
+      'title': 'Sheep Housing & Shelter',
       'category': 'Housing & Biosecurity',
+      'badgeIcon': Icons.home_work_outlined,
+      'bannerIcon': Icons.foundation,
       'summary':
-          'Ensure raised, well-ventilated slatted or dry-bedding pens with at least 1.5–2.0 m² per adult sheep, protection from rain and drafts, and separate isolation pens for newly introduced or sick animals.',
+          'Well-ventilated, dry shelters that protect flocks from harsh weather while keeping manure and moisture away from animals.',
+      'keyPoints': [
+        '1.5–2.0 m² floor space per adult sheep',
+        'Raised slatted or dry bedding, draft-free',
+        'Separate isolation pen for sick/new sheep',
+      ],
     },
     {
-      'title': '2. Newborn Lamb Care (First 48 Hours)',
+      'title': 'Newborn Lamb Care',
       'category': 'Lambing Management',
+      'badgeIcon': Icons.child_care,
+      'bannerIcon': Icons.favorite_outline,
       'summary':
-          'Dip the navel cord in 7% tincture of iodine immediately after birth, ensure colostrum intake within the first 1–2 hours (10% of birth weight), and keep lambs warm and dry.',
+          'Critical first 48 hours after birth to boost lamb survival, warmth, and immunity from the start.',
+      'keyPoints': [
+        'Dip navel in 7% iodine right after birth',
+        'Colostrum within 1–2 hrs (10% birth weight)',
+        'Keep lambs warm, dry, and away from drafts',
+      ],
     },
     {
-      'title': '3. Deworming & Vaccination Protocol',
+      'title': 'Deworming & Vaccination',
       'category': 'Disease Prevention',
+      'badgeIcon': Icons.vaccines_outlined,
+      'bannerIcon': Icons.health_and_safety_outlined,
       'summary':
-          'Deworm every 3 months (and before/after rainy seasons) using rotating anthelmintics. Vaccinate annually against Enterotoxaemia (Pulpy Kidney), PPR, and Foot-and-Mouth disease.',
+          'Preventive herd health routines that reduce parasite loads and protect against major regional livestock diseases.',
+      'keyPoints': [
+        'Deworm every 3 months & around rains',
+        'Rotate anthelmintics to prevent resistance',
+        'Annual vaccines: Pulpy Kidney, PPR, FMD',
+      ],
     },
     {
-      'title': '4. Daily Dry Matter Intake (DMI) & Feeding',
+      'title': 'Daily DMI & Feeding',
       'category': 'Nutrition & Feeds',
+      'badgeIcon': Icons.set_meal_outlined,
+      'bannerIcon': Icons.grass,
       'summary':
-          'Feed 3%–4% of body weight in dry matter daily using quality Napier grass, Rhodes hay, or Lucerne, supplemented with mineral licks and clean ad-libitum water.',
+          'Balanced daily dry matter rations and clean water to support steady growth, lactation, and body condition.',
+      'keyPoints': [
+        'Feed 3%–4% of body weight in dry matter/day',
+        'Napier grass, Rhodes hay, or Lucerne base',
+        'Mineral licks & clean water available daily',
+      ],
     },
     {
-      'title': '5. Breeding & Ram Selection Guidelines',
+      'title': 'Breeding & Ram Selection',
       'category': 'Flock Genetics',
+      'badgeIcon': Icons.family_restroom,
+      'bannerIcon': Icons.pets,
       'summary':
-          'Maintain a 1:25–1:30 ram-to-ewe ratio, rotate breeding rams every 18–24 months to prevent inbreeding, and track the 5-month (147–152 day) gestation window for pre-lambing steaming up.',
+          'Structured mating and gestation tracking to improve lambing rates, genetics, and pre-lambing care.',
+      'keyPoints': [
+        'Keep 1:25–1:30 ram-to-ewe mating ratio',
+        'Rotate rams every 18–24 months',
+        'Track ~5-month gestation & steam up late ewes',
+      ],
     },
   ];
 
@@ -76,7 +115,7 @@ class _PublicWebsitePageState extends State<PublicWebsitePage> {
       'highlight': 'Bulk & Single Orders',
     },
     {
-      'title': 'Formulated Sheep Feeds & Mineral Licks',
+      'title': 'Sheep Feeds & Mineral Licks',
       'tag': 'Nutrition & Fodder',
       'icon': Icons.grass,
       'description':
@@ -100,7 +139,7 @@ class _PublicWebsitePageState extends State<PublicWebsitePage> {
       'highlight': 'Member & Farmer Support',
     },
     {
-      'title': 'Cooperative Membership & Training',
+      'title': 'Cooperative Membership',
       'tag': 'Farmer Empowerment',
       'icon': Icons.groups_outlined,
       'description':
@@ -115,6 +154,8 @@ class _PublicWebsitePageState extends State<PublicWebsitePage> {
     _contactEmailController.dispose();
     _contactPhoneController.dispose();
     _contactMessageController.dispose();
+    _notesScrollController.dispose();
+    _productsScrollController.dispose();
     super.dispose();
   }
 
@@ -145,6 +186,19 @@ class _PublicWebsitePageState extends State<PublicWebsitePage> {
     );
   }
 
+  void _scrollBy(ScrollController controller, double offset) {
+    if (!controller.hasClients) return;
+    final target = (controller.offset + offset).clamp(
+      0.0,
+      controller.position.maxScrollExtent,
+    );
+    controller.animateTo(
+      target,
+      duration: const Duration(milliseconds: 280),
+      curve: Curves.easeOut,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final double width = MediaQuery.of(context).size.width;
@@ -153,7 +207,6 @@ class _PublicWebsitePageState extends State<PublicWebsitePage> {
     return Scaffold(
       body: Stack(
         children: [
-          // BACKGROUND PHOTO (Uploaded Sunset Sheep Image)
           Positioned.fill(
             child: Image.asset(
               'assets/website_bg.jpeg',
@@ -164,7 +217,6 @@ class _PublicWebsitePageState extends State<PublicWebsitePage> {
               ),
             ),
           ),
-          // Soft gradient scrim so cards and navigation stay legible
           Positioned.fill(
             child: Container(
               decoration: BoxDecoration(
@@ -180,12 +232,9 @@ class _PublicWebsitePageState extends State<PublicWebsitePage> {
               ),
             ),
           ),
-
-          // FOREGROUND CONTENT
           SafeArea(
             child: Column(
               children: [
-                // TOP NAVIGATION BAR
                 Container(
                   width: double.infinity,
                   margin: EdgeInsets.fromLTRB(
@@ -215,7 +264,6 @@ class _PublicWebsitePageState extends State<PublicWebsitePage> {
                     spacing: 12,
                     runSpacing: 10,
                     children: [
-                      // Brand Logo + Title
                       InkWell(
                         onTap: () => setState(() => _selectedNavIndex = 0),
                         child: Row(
@@ -256,8 +304,6 @@ class _PublicWebsitePageState extends State<PublicWebsitePage> {
                           ],
                         ),
                       ),
-
-                      // Navigation Links: Home | About Us | Products | Contacts
                       Wrap(
                         spacing: 4,
                         runSpacing: 4,
@@ -268,8 +314,6 @@ class _PublicWebsitePageState extends State<PublicWebsitePage> {
                           _navLink('Contacts', 3),
                         ],
                       ),
-
-                      // Auth Actions: Log In & Sign Up
                       Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
@@ -315,8 +359,6 @@ class _PublicWebsitePageState extends State<PublicWebsitePage> {
                     ],
                   ),
                 ),
-
-                // ACTIVE PAGE CONTENT
                 Expanded(
                   child: SingleChildScrollView(
                     child: Center(
@@ -378,12 +420,10 @@ class _PublicWebsitePageState extends State<PublicWebsitePage> {
     );
   }
 
-  // ==================== 1. HOME PAGE SECTION ====================
   Widget _buildHomeSection(bool isWide) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Hero Card
         Container(
           width: double.infinity,
           padding: EdgeInsets.all(isWide ? 36 : 22),
@@ -474,10 +514,7 @@ class _PublicWebsitePageState extends State<PublicWebsitePage> {
             ],
           ),
         ),
-
         const SizedBox(height: 24),
-
-        // Quick Highlights
         GridView.count(
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
@@ -506,106 +543,111 @@ class _PublicWebsitePageState extends State<PublicWebsitePage> {
             ),
           ],
         ),
-
         const SizedBox(height: 26),
-
-        // Public Management Notes Section
-        Container(
-          width: double.infinity,
-          padding: EdgeInsets.all(isWide ? 28 : 18),
-          decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.92),
-            borderRadius: BorderRadius.circular(22),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: const [
-                  Icon(Icons.menu_book_rounded, color: primaryGreen, size: 26),
-                  SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      'Sheep Management Notes & Best Practices',
-                      style: TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.bold,
-                        color: primaryGreen,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 6),
-              const Text(
-                'Public husbandry guidelines prepared for Tuiymet Ecofarmers members and visitors.',
-                style: TextStyle(fontSize: 13, color: Colors.black54),
-              ),
-              const SizedBox(height: 16),
-              ..._publicManagementNotes.map((note) {
-                return Container(
-                  width: double.infinity,
-                  margin: const EdgeInsets.only(bottom: 12),
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFF6FAF6),
-                    borderRadius: BorderRadius.circular(14),
-                    border:
-                        Border.all(color: primaryGreen.withValues(alpha: 0.18)),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Wrap(
-                        alignment: WrapAlignment.spaceBetween,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        spacing: 8,
-                        runSpacing: 6,
-                        children: [
-                          Text(
-                            note['title']!,
-                            style: const TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.bold,
-                              color: primaryGreen,
-                            ),
-                          ),
-                          Chip(
-                            visualDensity: VisualDensity.compact,
-                            backgroundColor:
-                                primaryGreen.withValues(alpha: 0.10),
-                            label: Text(
-                              note['category']!,
-                              style: const TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.bold,
-                                color: primaryGreen,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        note['summary']!,
-                        style: const TextStyle(
-                          fontSize: 13.5,
-                          color: Colors.black87,
-                          height: 1.45,
-                        ),
-                      ),
-                    ],
-                  ),
-                );
-              }),
-            ],
-          ),
-        ),
+        _buildSwipeableNotesSection(isWide),
       ],
     );
   }
 
-  // ==================== 2. ABOUT US SECTION ====================
+  Widget _buildSwipeableNotesSection(bool isWide) {
+    return Container(
+      width: double.infinity,
+      padding: EdgeInsets.symmetric(
+        horizontal: isWide ? 8 : 4,
+        vertical: 12,
+      ),
+      decoration: const BoxDecoration(
+        color: Colors.transparent,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.85),
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.menu_book_rounded,
+                    color: primaryGreen, size: 26),
+                const SizedBox(width: 10),
+                const Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Sheep Management Notes & Best Practices',
+                        style: TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.bold,
+                          color: primaryGreen,
+                        ),
+                      ),
+                      Text(
+                        'Swipe left or right to browse public husbandry guides.',
+                        style:
+                            TextStyle(fontSize: 12.5, color: Colors.black87),
+                      ),
+                    ],
+                  ),
+                ),
+                if (isWide) ...[
+                  IconButton(
+                    onPressed: () => _scrollBy(_notesScrollController, -360),
+                    icon: const Icon(Icons.chevron_left, color: primaryGreen),
+                    tooltip: 'Scroll left',
+                  ),
+                  IconButton(
+                    onPressed: () => _scrollBy(_notesScrollController, 360),
+                    icon: const Icon(Icons.chevron_right, color: primaryGreen),
+                    tooltip: 'Scroll right',
+                  ),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          SizedBox(
+            height: 365,
+            child: ScrollConfiguration(
+              behavior: ScrollConfiguration.of(context).copyWith(
+                dragDevices: {
+                  PointerDeviceKind.touch,
+                  PointerDeviceKind.mouse,
+                  PointerDeviceKind.trackpad,
+                },
+              ),
+              child: ListView.separated(
+                controller: _notesScrollController,
+                scrollDirection: Axis.horizontal,
+                physics: const BouncingScrollPhysics(),
+                itemCount: _structuredManagementNotes.length,
+                separatorBuilder: (_, _) => const SizedBox(width: 16),
+                itemBuilder: (context, index) {
+                  final note = _structuredManagementNotes[index];
+                  final points =
+                      List<String>.from(note['keyPoints'] as List<dynamic>);
+                  return _buildStructuredSwipeCard(
+                    width: isWide ? 340 : 295,
+                    badgeText: note['category'] as String,
+                    badgeIcon: note['badgeIcon'] as IconData,
+                    bannerIcon: note['bannerIcon'] as IconData,
+                    bannerLabel: 'GUIDE 0${index + 1}',
+                    title: note['title'] as String,
+                    summary: note['summary'] as String,
+                    keyPoints: points,
+                  );
+                },
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildAboutUsSection(bool isWide) {
     return Container(
       width: double.infinity,
@@ -748,7 +790,6 @@ class _PublicWebsitePageState extends State<PublicWebsitePage> {
     );
   }
 
-  // ==================== 3. PRODUCTS SECTION ====================
   Widget _buildProductsSection(bool isWide) {
     return Container(
       width: double.infinity,
@@ -760,127 +801,261 @@ class _PublicWebsitePageState extends State<PublicWebsitePage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'Group Products & Farm Services',
-            style: TextStyle(
-              fontSize: 24,
-              fontWeight: FontWeight.bold,
-              color: primaryGreen,
-            ),
-          ),
-          const SizedBox(height: 6),
-          const Text(
-            'Quality sheep stock, feeds, organic inputs, and veterinary support supplied by Tuiymet Ecofarmers.',
-            style: TextStyle(fontSize: 14, color: Colors.black54),
-          ),
-          const SizedBox(height: 20),
-          GridView.builder(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            itemCount: _productsList.length,
-            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: isWide ? 3 : 1,
-              crossAxisSpacing: 16,
-              mainAxisSpacing: 16,
-              childAspectRatio: isWide ? 1.15 : 1.75,
-            ),
-            itemBuilder: (context, index) {
-              final product = _productsList[index];
-              return Container(
-                padding: const EdgeInsets.all(18),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF6FAF6),
-                  borderRadius: BorderRadius.circular(18),
-                  border:
-                      Border.all(color: primaryGreen.withValues(alpha: 0.18)),
-                ),
+          Row(
+            children: [
+              const Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            CircleAvatar(
-                              backgroundColor:
-                                  primaryGreen.withValues(alpha: 0.12),
-                              child: Icon(product['icon'] as IconData,
-                                  color: primaryGreen),
-                            ),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 10, vertical: 4),
-                              decoration: BoxDecoration(
-                                color: accentGreen.withValues(alpha: 0.12),
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: Text(
-                                product['tag'] as String,
-                                style: const TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.bold,
-                                  color: primaryGreen,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 12),
-                        Text(
-                          product['title'] as String,
-                          style: const TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
-                            color: Colors.black87,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          product['description'] as String,
-                          style: const TextStyle(
-                            fontSize: 13,
-                            color: Colors.black54,
-                            height: 1.4,
-                          ),
-                        ),
-                      ],
+                    Text(
+                      'Group Products & Farm Services',
+                      style: TextStyle(
+                        fontSize: 24,
+                        fontWeight: FontWeight.bold,
+                        color: primaryGreen,
+                      ),
                     ),
-                    const SizedBox(height: 10),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          product['highlight'] as String,
-                          style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.bold,
-                            color: primaryGreen,
-                          ),
-                        ),
-                        TextButton(
-                          onPressed: () =>
-                              setState(() => _selectedNavIndex = 3),
-                          child: const Text('Inquire →',
-                              style: TextStyle(
-                                  color: primaryGreen,
-                                  fontWeight: FontWeight.bold)),
-                        ),
-                      ],
+                    SizedBox(height: 4),
+                    Text(
+                      'Swipe left or right across livestock, feeds, manure, and vet services.',
+                      style: TextStyle(fontSize: 13.5, color: Colors.black54),
                     ),
                   ],
                 ),
-              );
-            },
+              ),
+              if (isWide) ...[
+                IconButton(
+                  onPressed: () => _scrollBy(_productsScrollController, -360),
+                  icon: const Icon(Icons.chevron_left, color: primaryGreen),
+                  tooltip: 'Scroll left',
+                ),
+                IconButton(
+                  onPressed: () => _scrollBy(_productsScrollController, 360),
+                  icon: const Icon(Icons.chevron_right, color: primaryGreen),
+                  tooltip: 'Scroll right',
+                ),
+              ],
+            ],
+          ),
+          const SizedBox(height: 18),
+          SizedBox(
+            height: 365,
+            child: ScrollConfiguration(
+              behavior: ScrollConfiguration.of(context).copyWith(
+                dragDevices: {
+                  PointerDeviceKind.touch,
+                  PointerDeviceKind.mouse,
+                  PointerDeviceKind.trackpad,
+                },
+              ),
+              child: ListView.separated(
+                controller: _productsScrollController,
+                scrollDirection: Axis.horizontal,
+                physics: const BouncingScrollPhysics(),
+                itemCount: _productsList.length,
+                separatorBuilder: (_, _) => const SizedBox(width: 16),
+                itemBuilder: (context, index) {
+                  final p = _productsList[index];
+                  return _buildStructuredSwipeCard(
+                    width: isWide ? 340 : 295,
+                    badgeText: p['tag'] as String,
+                    badgeIcon: p['icon'] as IconData,
+                    bannerIcon: p['icon'] as IconData,
+                    bannerLabel: 'TUIYMET OFFER',
+                    title: p['title'] as String,
+                    summary: p['description'] as String,
+                    keyPoints: [
+                      p['highlight'] as String,
+                      'Sourced via Tuiymet Ecofarmers',
+                      'Tap "Inquire" to place an order',
+                    ],
+                    actionLabel: 'Inquire',
+                    onActionTap: () => setState(() => _selectedNavIndex = 3),
+                  );
+                },
+              ),
+            ),
           ),
         ],
       ),
     );
   }
 
-  // ==================== 4. CONTACTS SECTION ====================
+  Widget _buildStructuredSwipeCard({
+    required double width,
+    required String badgeText,
+    required IconData badgeIcon,
+    required IconData bannerIcon,
+    required String bannerLabel,
+    required String title,
+    required String summary,
+    required List<String> keyPoints,
+    String? actionLabel,
+    VoidCallback? onActionTap,
+  }) {
+    return Container(
+      width: width,
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.88),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.7)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.08),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            height: 92,
+            width: double.infinity,
+            padding: const EdgeInsets.all(14),
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                colors: [primaryGreen, accentGreen],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(badgeIcon, size: 13, color: primaryGreen),
+                      const SizedBox(width: 5),
+                      Text(
+                        badgeText,
+                        style: const TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.bold,
+                          color: primaryGreen,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      bannerLabel,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.8,
+                      ),
+                    ),
+                    Icon(bannerIcon, color: Colors.white70, size: 22),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.bold,
+                      color: primaryGreen,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    summary,
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      color: Colors.black87,
+                      height: 1.35,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  const Text(
+                    'KEY HIGHLIGHTS',
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.bold,
+                      letterSpacing: 0.6,
+                      color: Colors.black54,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  ...keyPoints.take(3).map(
+                        (pt) => Padding(
+                          padding: const EdgeInsets.only(bottom: 4),
+                          child: Row(
+                            children: [
+                              const Icon(Icons.check_circle_outline,
+                                  size: 14, color: accentGreen),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: Text(
+                                  pt,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                      fontSize: 12, color: Colors.black87),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                  const Spacer(),
+                  if (actionLabel != null && onActionTap != null)
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton(
+                        onPressed: onActionTap,
+                        style: TextButton.styleFrom(
+                          padding: EdgeInsets.zero,
+                          minimumSize: Size.zero,
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                        child: Text(
+                          '$actionLabel →',
+                          style: const TextStyle(
+                            color: primaryGreen,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 12.5,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildContactsSection(bool isWide) {
     return Container(
       width: double.infinity,
@@ -910,7 +1085,6 @@ class _PublicWebsitePageState extends State<PublicWebsitePage> {
             direction: isWide ? Axis.horizontal : Axis.vertical,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Contact Details Column
               Expanded(
                 flex: isWide ? 4 : 0,
                 child: Column(
@@ -942,8 +1116,6 @@ class _PublicWebsitePageState extends State<PublicWebsitePage> {
                 ),
               ),
               SizedBox(width: isWide ? 24 : 0, height: 20),
-
-              // Inquiry Form Column
               Expanded(
                 flex: isWide ? 5 : 0,
                 child: Container(
